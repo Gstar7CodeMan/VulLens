@@ -1,0 +1,68 @@
+name: VulnLens Automated Repo Security Scan
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**/pom.xml'
+      - '**/package.json'
+      - '**/package-lock.json'
+      - '**/requirements.txt'
+      - '**/Dockerfile*'
+  pull_request:
+    branches: [main]
+  schedule:
+    # Daily predictive vulnerability check at 08:00 UTC
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      cvss_threshold:
+        description: 'Fail CI gate if any finding CVSS is >= this score (e.g. 8.0 or 9.0)'
+        required: false
+        default: '8.0'
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  vulnlens-scan:
+    name: Predictive OSV + CISA KEV Scan
+    runs-on: ubuntu-latest
+    env:
+      CVSS_THRESHOLD: ${{ github.event.inputs.cvss_threshold || '8.0' }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Run zero-dependency VulnLens CI scanner
+        id: scan
+        run: |
+          node scripts/vulnlens-ci-scan.mjs \
+            --root . \
+            --threshold "${CVSS_THRESHOLD}" \
+            --out-workspace vulnlens-ci-workspace.json \
+            --out-summary vulnlens-ci-summary.md
+
+      - name: Publish GitHub Actions Job Summary
+        if: always()
+        run: |
+          if [ -f vulnlens-ci-summary.md ]; then
+            cat vulnlens-ci-summary.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload VulnLens Workspace Snapshot (drag-and-drop into browser UI)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vulnlens-ci-report
+          path: |
+            vulnlens-ci-workspace.json
+            vulnlens-ci-summary.md
+          retention-days: 30

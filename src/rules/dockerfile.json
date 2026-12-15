@@ -1,0 +1,56 @@
+{
+  "schemaVersion": "1.0.0",
+  "ecosystem": "Docker",
+  "language": "dockerfile",
+  "rules": [
+    {
+      "id": "docker-eol-base-image",
+      "language": "dockerfile",
+      "framework": "Docker / OCI Container Hardening",
+      "title": "End-of-Life (EOL) Base Image & Root Container Execution",
+      "cweId": "CWE-1104",
+      "owaspId": "A06:2021",
+      "severity": "HIGH",
+      "relatedPackages": ["node", "openjdk", "python", "alpine", "ubuntu"],
+      "relatedCves": ["CVE-2023-38545", "CVE-2024-3094"],
+      "summary": "Building production containers from EOL images (e.g., node:16-alpine, openjdk:11-jre-slim, python:3.8) inherits unpatched OpenSSL/glibc CVEs, and running as root maximizes container breakout blast radius.",
+      "impact": "Unpatched OS-level vulnerabilities (curl, OpenSSL, libc) and root privileges inside Kubernetes pods.",
+      "remediationChecklist": [
+        "Migrate EOL tags to actively maintained LTS minimal or distroless images (e.g., node:22-alpine, eclipse-temurin:21-jre-alpine).",
+        "Use multi-stage builds so compilers and build secrets never enter the runtime layer.",
+        "Drop privileges with an explicit non-root USER instruction."
+      ],
+      "vulnerableCode": "# Vulnerable: EOL Node 16 base image, no multi-stage separation, runs as root\nFROM node:16-alpine\nWORKDIR /app\nCOPY . .\nRUN npm install\nEXPOSE 8080\nCMD [\"node\", \"dist/server.js\"]",
+      "remediatedCode": "# Safe: Multi-stage build on active LTS Alpine with non-root runtime user\nFROM node:22.11-alpine3.20 AS builder\nWORKDIR /build\nCOPY package.json package-lock.json ./\nRUN npm ci --ignore-scripts\nCOPY . .\nRUN npm run build && npm prune --omit=dev\n\nFROM node:22.11-alpine3.20 AS runtime\nWORKDIR /app\nRUN addgroup -S appgroup && adduser -S appuser -G appgroup\nCOPY --from=builder --chown=appuser:appgroup /build/dist ./dist\nCOPY --from=builder --chown=appuser:appgroup /build/node_modules ./node_modules\nUSER appuser\nEXPOSE 8080\nCMD [\"node\", \"dist/server.js\"]",
+      "manifestUpgrade": {
+        "filename": "Dockerfile",
+        "before": "FROM node:16-alpine",
+        "after": "FROM node:22.11-alpine3.20"
+      }
+    },
+    {
+      "id": "docker-openjdk-deprecated-slim",
+      "language": "dockerfile",
+      "framework": "Docker / JVM Container Hardening",
+      "title": "Deprecated Official openjdk:11-jre-slim Image Migration to Eclipse Temurin",
+      "cweId": "CWE-250",
+      "owaspId": "A05:2021",
+      "severity": "HIGH",
+      "relatedPackages": ["openjdk"],
+      "relatedCves": ["CVE-2023-44487"],
+      "summary": "Docker Hub's official 'openjdk' images are deprecated and no longer receive security updates for JDK 11 Debian slim layers.",
+      "impact": "Accumulating critical Debian/OpenSSL vulnerabilities in production Java microservices.",
+      "remediationChecklist": [
+        "Replace FROM openjdk:11-jre-slim with FROM eclipse-temurin:21-jre-alpine or gcr.io/distroless/java21-debian12.",
+        "Run JVM with non-root UID and -XX:+UseContainerSupport."
+      ],
+      "vulnerableCode": "# Vulnerable: deprecated openjdk image with unpatched Debian packages & root user\nFROM openjdk:11-jre-slim\nWORKDIR /opt/service\nCOPY target/payments-service.jar app.jar\nENTRYPOINT [\"java\", \"-jar\", \"app.jar\"]",
+      "remediatedCode": "# Safe: actively patched Eclipse Temurin 21 JRE Alpine with non-root user\nFROM eclipse-temurin:21.0.5_11-jre-alpine\nRUN addgroup -S spring && adduser -S spring -G spring\nWORKDIR /opt/service\nCOPY --chown=spring:spring target/payments-service.jar app.jar\nUSER spring:spring\nENTRYPOINT [\"java\", \"-XX:MaxRAMPercentage=75.0\", \"-jar\", \"app.jar\"]",
+      "manifestUpgrade": {
+        "filename": "Dockerfile",
+        "before": "FROM openjdk:11-jre-slim",
+        "after": "FROM eclipse-temurin:21.0.5_11-jre-alpine"
+      }
+    }
+  ]
+}

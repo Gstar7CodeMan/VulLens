@@ -1,0 +1,422 @@
+import type {
+  CorrelatedFinding,
+  RadarVulnerability,
+  TriageNote,
+  WorkspaceSnapshot,
+} from '@/src/types/vulnlens';
+
+function triggerDownload(content: string, filename: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Neutralizes spreadsheet CSV formula injection (OWASP CSV Injection defense).
+ * Strips control chars and prefixes any formula-triggering cell (=, +, -, @, |) with a single quote.
+ */
+export function sanitizeCsvCell(value: unknown): string {
+  const raw = value == null ? '' : String(value);
+  const cleaned = raw
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/\r?\n/g, ' ')
+    .trim();
+  const safe = /^[=+\-@|]/.test(cleaned) ? `'${cleaned}` : cleaned;
+  if (safe.includes(',') || safe.includes('"')) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+/**
+ * Escapes untrusted text for Markdown table cells so uploaded CSV/advisory values
+ * cannot break table structure or inject deceptive Markdown links/formatting.
+ */
+export function escapeMarkdownCell(value: unknown): string {
+  const raw = value == null ? '' : String(value);
+  return raw
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/\r?\n/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/`/g, '\\`')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]')
+    .trim();
+}
+
+export function exportFindingsToCsv(
+  findings: CorrelatedFinding[],
+  triageNotes: Record<string, TriageNote>
+): void {
+  const headers = [
+    'Severity',
+    'CVSS',
+    'CVE',
+    'Package',
+    'Ecosystem',
+    'Scope',
+    'Lifecycle',
+    'First Found',
+    'Age (Days)',
+    'SLA Due Date',
+    'Fix Effort',
+    'Git Manifest Version',
+    'Artifact Version',
+    'Fixed Version',
+    'CISA KEV',
+    'ServiceNow VIT',
+    'Configuration Item',
+    'Assignment Group',
+    'OWASP Top 10',
+    'OWASP ASVS',
+    'Triage Status',
+    'Local Triage Notes',
+  ];
+
+  const rows = findings.map((f) => {
+    const note = triageNotes[f.id];
+    return [
+      f.severity,
+      f.cvssScore.toFixed(1),
+      f.cveId,
+      f.packageName,
+      f.ecosystem,
+      f.scope,
+      f.lifecycleState,
+      f.firstFoundAt || '',
+      String(f.agingDays ?? 0),
+      f.slaDueDate || '',
+      f.fixEffort || '',
+      f.manifestVersion || '',
+      f.artifactVersion || '',
+      f.fixedVersion || '',
+      f.kevEntry ? `YES (Due ${f.kevEntry.dueDate})` : 'NO',
+      f.vitRecord?.vitNumber || '',
+      f.vitRecord?.configurationItem || '',
+      f.vitRecord?.assignmentGroup || '',
+      f.owaspCategory,
+      f.owaspAsvs || '',
+      note?.status || 'OPEN',
+      note?.note || '',
+    ]
+      .map(sanitizeCsvCell)
+      .join(',');
+  });
+
+  const csv = [headers.map(sanitizeCsvCell).join(','), ...rows].join('\n');
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  triggerDownload(csv, `vulnlens-findings-${dateStamp}.csv`, 'text/csv;charset=utf-8');
+}
+
+export function exportFindingsToJson(
+  findings: CorrelatedFinding[],
+  triageNotes: Record<string, TriageNote>
+): void {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    generator: 'VulnLens Local Workbench (100% Client-Side)',
+    totalFindings: findings.length,
+    findings: findings.map((f) => ({
+      ...f,
+      triage: triageNotes[f.id] || { status: 'OPEN', note: '' },
+    })),
+  };
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  triggerDownload(
+    JSON.stringify(payload, null, 2),
+    `vulnlens-findings-${dateStamp}.json`,
+    'application/json'
+  );
+}
+
+export function buildIssueMarkdownForFinding(
+  item: CorrelatedFinding | RadarVulnerability,
+  target: 'github' | 'ado',
+  triageNote?: TriageNote
+): string {
+  const isRepoFinding = 'lifecycleState' in item;
+  const fixed = item.fixedVersion || 'Upgrade to patched version';
+  const epssStr =
+    typeof item.epssScore === 'number'
+      ? `${(item.epssScore * 100).toFixed(1)}% (P${(item.epssPercentile ?? 90).toFixed(0)})`
+      : 'N/A';
+
+  const headerPrefix = target === 'ado' ? '### Security Work Item' : '## Security Advisory Remediation';
+  const lines: string[] = [
+    `${headerPrefix}: ${escapeMarkdownCell(item.cveId)} — \`${escapeMarkdownCell(item.packageName)}\``,
+    ``,
+    `| Field | Value |`,
+    `| --- | --- |`,
+    `| **Severity / CVSS** | **${escapeMarkdownCell(item.severity)}** (${item.cvssScore.toFixed(1)}) |`,
+    `| **EPSS Exploit Probability** | ${escapeMarkdownCell(epssStr)} |`,
+    `| **Ecosystem** | ${escapeMarkdownCell(item.ecosystem)} |`,
+    `| **CISA KEV** | ${item.kevEntry ? `YES — Due ${escapeMarkdownCell(item.kevEntry.dueDate)} (Ransomware: ${escapeMarkdownCell(item.kevEntry.knownRansomwareCampaignUse)})` : 'No'} |`,
+    `| **OWASP Top 10 / ASVS** | ${escapeMarkdownCell(item.owaspCategory)} (${escapeMarkdownCell(item.owaspName)}) · ${escapeMarkdownCell(item.owaspAsvs || 'ASVS V14.2')} |`,
+    `| **CWE** | ${escapeMarkdownCell(item.cweIds.join(', '))} |`,
+    `| **Target Patched Version** | \`${escapeMarkdownCell(fixed)}\` |`,
+  ];
+
+  if (isRepoFinding) {
+    lines.push(`| **Lifecycle State** | \`${escapeMarkdownCell(item.lifecycleState)}\` |`);
+    if (item.vitRecord) {
+      lines.push(
+        `| **ServiceNow VIT** | ${escapeMarkdownCell(item.vitRecord.vitNumber)} · CI: \`${escapeMarkdownCell(item.vitRecord.configurationItem)}\` · Group: ${escapeMarkdownCell(item.vitRecord.assignmentGroup)} |`
+      );
+    }
+  } else {
+    lines.push(`| **Affected Range** | \`${escapeMarkdownCell(item.affectedRange)}\` |`);
+    lines.push(`| **Intel Source** | ${escapeMarkdownCell(item.source)} |`);
+  }
+
+  lines.push(``, `### Summary`, escapeMarkdownCell(item.summary), ``);
+
+  if (isRepoFinding && item.manifestDiff) {
+    lines.push(`### Recommended Patch (\`${item.manifestDiff.filename}\`)`, '```diff');
+    item.manifestDiff.before.split('\n').forEach((l) => lines.push(`- ${l}`));
+    item.manifestDiff.after.split('\n').forEach((l) => lines.push(`+ ${l}`));
+    lines.push('```', '');
+  }
+
+  if (triageNote?.note) {
+    lines.push(`### Triage Notes (${triageNote.status})`, triageNote.note, '');
+  }
+
+  lines.push(
+    `### Acceptance Criteria`,
+    `- [ ] Upgrade \`${item.packageName}\` to \`${fixed}\` and verify lockfile / container rebuild`,
+    `- [ ] Re-scan artifact to confirm zero build drift`,
+    `- [ ] Close associated ServiceNow VIT / AppSec tracking ticket`
+  );
+
+  return lines.join('\n');
+}
+
+export function exportSingleIssueMarkdown(
+  item: CorrelatedFinding | RadarVulnerability,
+  target: 'github' | 'ado',
+  triageNote?: TriageNote
+): void {
+  const md = buildIssueMarkdownForFinding(item, target, triageNote);
+  const slug = item.cveId.toLowerCase().replace(/[^a-z0-9-]/g, '');
+  triggerDownload(md, `vulnlens-${target}-${slug}.md`, 'text/markdown;charset=utf-8');
+}
+
+export function exportSingleFindingJson(
+  item: CorrelatedFinding | RadarVulnerability,
+  triageNote?: TriageNote
+): void {
+  const slug = item.cveId.toLowerCase().replace(/[^a-z0-9-]/g, '');
+  triggerDownload(
+    JSON.stringify({ exportedAt: new Date().toISOString(), item, triageNote: triageNote || null }, null, 2),
+    `vulnlens-${slug}.json`,
+    'application/json'
+  );
+}
+
+export function exportActionPlanToMarkdown(
+  findings: CorrelatedFinding[],
+  triageNotes: Record<string, TriageNote>
+): void {
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const kevCount = findings.filter((f) => f.kevEntry).length;
+  const earlyCount = findings.filter((f) => f.lifecycleState === 'PREDICTED_EARLY').length;
+  const driftCount = findings.filter((f) => f.lifecycleState === 'BUILD_DRIFT').length;
+  const baseImgCount = findings.filter((f) => f.lifecycleState === 'BASE_IMAGE_RISK').length;
+
+  const lines: string[] = [
+    `# VulnLens Remediation Action Plan`,
+    ``,
+    `Generated locally in browser on ${new Date().toISOString()} (100% Browser-Local · Zero-Backend Export).`,
+    ``,
+    `## Executive Summary`,
+    `- **Filtered Findings:** ${findings.length}`,
+    `- **CISA KEV Active Exploits:** ${kevCount}`,
+    `- **Predicted Early Warnings (Pre-VIT):** ${earlyCount}`,
+    `- **Build Drift (Patched in Git, Stale in Prod):** ${driftCount}`,
+    `- **Container Base Image Risks:** ${baseImgCount}`,
+    ``,
+    `## Prioritized Remediation Queue`,
+    ``,
+    `| Priority | CVE / Advisory | Package | Ecosystem | Lifecycle | Manifest -> Artifact -> Fixed | CISA KEV | ServiceNow VIT | OWASP Top 10 / ASVS |`,
+    `| --- | --- | --- | --- | --- | --- | --- | --- | --- |`,
+  ];
+
+  for (const f of findings) {
+    const pathStr = `${escapeMarkdownCell(f.manifestVersion || '—')} -> ${escapeMarkdownCell(f.artifactVersion || f.vitVersion || '—')} -> ${escapeMarkdownCell(f.fixedVersion || 'TBD')}`;
+    const kevStr = f.kevEntry
+      ? `YES (Due ${escapeMarkdownCell(f.kevEntry.dueDate)}, Ransomware: ${escapeMarkdownCell(f.kevEntry.knownRansomwareCampaignUse)})`
+      : 'No';
+    const vitStr = f.vitRecord
+      ? `${escapeMarkdownCell(f.vitRecord.vitNumber)} (${escapeMarkdownCell(f.vitRecord.state)})`
+      : 'Pre-VIT';
+    lines.push(
+      `| **${escapeMarkdownCell(f.severity)}** (${f.cvssScore.toFixed(1)}) | \`${escapeMarkdownCell(f.cveId)}\` | \`${escapeMarkdownCell(f.packageName)}\` | ${escapeMarkdownCell(f.ecosystem)} | \`${escapeMarkdownCell(f.lifecycleState)}\` | \`${pathStr}\` | ${kevStr} | ${vitStr} | ${escapeMarkdownCell(f.owaspCategory)} |`
+    );
+  }
+
+  lines.push(``, `## Actionable Remediation Diffs & Triage Notes`, ``);
+
+  for (const f of findings) {
+    const note = triageNotes[f.id];
+    lines.push(`### ${f.cveId} — ${f.packageName} (${f.severity}, ${f.lifecycleState})`);
+    lines.push(
+      `- **OWASP / ASVS / CWE:** ${f.owaspCategory} (${f.owaspName}) · ${f.owaspAsvs || 'ASVS V14.2'} · ${f.cweIds.join(', ')}`
+    );
+    if (f.kevEntry) {
+      lines.push(
+        `- **CISA KEV Directive:** Due ${f.kevEntry.dueDate} · Known Ransomware Use: ${f.kevEntry.knownRansomwareCampaignUse} · ${f.kevEntry.requiredAction}`
+      );
+    }
+    if (f.vitRecord) {
+      lines.push(
+        `- **ServiceNow VIT:** ${f.vitRecord.vitNumber} · CI: \`${f.vitRecord.configurationItem}\` · Group: ${f.vitRecord.assignmentGroup} · State: ${f.vitRecord.state}`
+      );
+    }
+    lines.push(`- **Assessment:** ${f.summary}`);
+    if (f.manifestDiff) {
+      lines.push(``, `**Recommended Upgrade (\`${f.manifestDiff.filename}\`):**`, '```diff');
+      f.manifestDiff.before.split('\n').forEach((l) => lines.push(`- ${l}`));
+      f.manifestDiff.after.split('\n').forEach((l) => lines.push(`+ ${l}`));
+      lines.push('```');
+    }
+    if (note?.note || note?.status) {
+      lines.push(
+        `- **Local Triage Note (${note.status || 'OPEN'}):** ${note.note || 'No additional notes.'}`
+      );
+    }
+    lines.push(``);
+  }
+
+  triggerDownload(
+    lines.join('\n'),
+    `vulnlens-remediation-plan-${dateStamp}.md`,
+    'text/markdown;charset=utf-8'
+  );
+}
+
+export function exportWorkspaceSnapshot(snapshot: WorkspaceSnapshot): void {
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  triggerDownload(
+    JSON.stringify(snapshot, null, 2),
+    `vulnlens-workspace-${dateStamp}.json`,
+    'application/json'
+  );
+}
+
+/**
+ * Builds a concise plain-text Executive Summary for findings meeting or exceeding a CVSS threshold (e.g., >= 8.0 or >= 9.0).
+ * Useful for Slack/Teams alerts or pre-filled local mailto: email drafts without any backend or SMTP credentials.
+ */
+export function buildThresholdSummaryText(
+  findings: CorrelatedFinding[],
+  threshold: number,
+  workspaceName = 'VulnLens Local Repo Scan'
+): string {
+  const highRisk = findings
+    .filter((f) => f.cvssScore >= threshold || Boolean(f.kevEntry))
+    .sort((a, b) => b.cvssScore - a.cvssScore);
+
+  const kevCount = highRisk.filter((f) => Boolean(f.kevEntry)).length;
+  const earlyCount = highRisk.filter((f) => f.lifecycleState === 'PREDICTED_EARLY').length;
+  const driftCount = highRisk.filter((f) => f.lifecycleState === 'BUILD_DRIFT').length;
+  const dateStr = new Date().toISOString().slice(0, 10);
+
+  const lines: string[] = [
+    `[VulnLens Security Summary] ${workspaceName} (${dateStr})`,
+    `Alert Threshold: CVSS >= ${threshold.toFixed(1)} (or CISA KEV)`,
+    `Total High-Risk Findings: ${highRisk.length} | CISA KEV: ${kevCount} | Pre-VIT Early Warnings: ${earlyCount} | Build Drift: ${driftCount}`,
+    ``,
+  ];
+
+  if (highRisk.length === 0) {
+    lines.push(`No findings met or exceeded CVSS ${threshold.toFixed(1)}.`);
+    return lines.join('\n');
+  }
+
+  lines.push(`Top Priority Findings:`);
+  for (const f of highRisk.slice(0, 10)) {
+    const kevTag = f.kevEntry ? ` [CISA KEV Due ${f.kevEntry.dueDate}]` : '';
+    const vitTag = f.vitRecord ? ` | ${f.vitRecord.vitNumber}` : ' | Pre-VIT';
+    const fixStr = f.fixedVersion ? ` -> Upgrade to ${f.fixedVersion}` : '';
+    lines.push(
+      `- ${f.cveId} (CVSS ${f.cvssScore.toFixed(1)} ${f.severity})${kevTag}: ${f.packageName} (${f.manifestVersion || f.artifactVersion || 'detected'}${fixStr})${vitTag}`
+    );
+  }
+
+  if (highRisk.length > 10) {
+    lines.push(`...and ${highRisk.length - 10} more high-risk findings in the full report.`);
+  }
+
+  lines.push(``, `Generated 100% locally in browser by VulnLens (Zero-Backend).`);
+  return lines.join('\n');
+}
+
+export function buildMailtoSummaryUrl(
+  findings: CorrelatedFinding[],
+  threshold: number,
+  recipient = ''
+): string {
+  const safeRecipient = recipient.replace(/[\r\n<>'"\s]/g, '').slice(0, 200);
+  const highRiskCount = findings.filter(
+    (f) => f.cvssScore >= threshold || Boolean(f.kevEntry)
+  ).length;
+  const subject = `[VulnLens Alert] ${highRiskCount} Vulnerability Finding${highRiskCount === 1 ? '' : 's'} with CVSS >= ${threshold.toFixed(1)}`;
+  const rawBody = buildThresholdSummaryText(findings, threshold).replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+  const body =
+    rawBody.length > 1500
+      ? `${rawBody.slice(0, 1460)}\n...\n(Download full Summary Report .md for complete list)`
+      : rawBody;
+  return `mailto:${encodeURIComponent(safeRecipient)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+}
+
+export function exportExecutiveSummaryReport(
+  findings: CorrelatedFinding[],
+  triageNotes: Record<string, TriageNote>,
+  threshold: number
+): void {
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const highRisk = findings
+    .filter((f) => f.cvssScore >= threshold || Boolean(f.kevEntry))
+    .sort((a, b) => b.cvssScore - a.cvssScore);
+
+  const lines: string[] = [
+    `# VulnLens High-Severity Summary Report (CVSS >= ${threshold.toFixed(1)})`,
+    ``,
+    `- **Generated:** ${new Date().toISOString()} (100% Browser-Local · Zero-Backend)`,
+    `- **Alert Threshold:** CVSS >= ${threshold.toFixed(1)} or CISA KEV`,
+    `- **High-Risk Findings Matched:** ${highRisk.length} of ${findings.length} total findings`,
+    `- **Active Exploits (CISA KEV):** ${highRisk.filter((f) => Boolean(f.kevEntry)).length}`,
+    `- **Predicted Early Warnings (Pre-VIT):** ${highRisk.filter((f) => f.lifecycleState === 'PREDICTED_EARLY').length}`,
+    `- **Build Drift (Stale Prod Artifacts):** ${highRisk.filter((f) => f.lifecycleState === 'BUILD_DRIFT').length}`,
+    ``,
+    `## Actionable Summary Table`,
+    ``,
+    `| CVSS | Severity | CVE | Package | Current -> Patched | Lifecycle | KEV / SLA Due | Owner / Group | Status |`,
+    `| --- | --- | --- | --- | --- | --- | --- | --- | --- |`,
+  ];
+
+  for (const f of highRisk) {
+    const note = triageNotes[f.id];
+    const currentVer = escapeMarkdownCell(f.manifestVersion || f.artifactVersion || '—');
+    const due = escapeMarkdownCell(f.kevEntry?.dueDate || f.vitRecord?.dueDate || 'Next Sprint');
+    const owner = escapeMarkdownCell(note?.owner || f.vitRecord?.assignmentGroup || 'Unassigned');
+    const status = escapeMarkdownCell(note?.status || f.vitRecord?.state || 'OPEN');
+    lines.push(
+      `| **${f.cvssScore.toFixed(1)}** | ${escapeMarkdownCell(f.severity)} | \`${escapeMarkdownCell(f.cveId)}\` | \`${escapeMarkdownCell(f.packageName)}\` | \`${currentVer}\` -> \`${escapeMarkdownCell(f.fixedVersion || 'Verify')}\` | ${escapeMarkdownCell(f.lifecycleState)} | ${f.kevEntry ? `KEV (${due})` : due} | ${owner} | ${status} |`
+    );
+  }
+
+  triggerDownload(
+    lines.join('\n'),
+    `vulnlens-summary-cvss-${threshold.toFixed(1)}-${dateStamp}.md`,
+    'text/markdown;charset=utf-8'
+  );
+}
+

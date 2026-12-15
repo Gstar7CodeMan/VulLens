@@ -1,0 +1,6 @@
+{
+  "name": "VulnLens — Predictive Vulnerability Intelligence & Secure Coding Workbench",
+  "description": "100% client-side, zero-backend, local-first enterprise AppSec workbench for predictive OSV/CISA KEV vulnerability correlation, ServiceNow VIT reconciliation, and OWASP Top 10 secure coding remediation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

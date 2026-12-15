@@ -1,0 +1,48 @@
+{
+  "author": "William Zujkowski",
+  "dependencies": {
+    "@types/uuid": "^10.0.0",
+    "commander": "^11.0.0",
+    "glob": "^10.5.0",
+    "js-yaml": "^4.1.1",
+    "openai": "^6.33.0",
+    "uuid": "^14.0.0"
+  },
+  "description": "NIST 800-53r5 OSCAL-Native Compliance Platform",
+  "devDependencies": {
+    "@types/js-yaml": "^4.0.5",
+    "@types/node": "^25.6.0",
+    "eslint": "^10.4.0",
+    "jest": "^30.4.2",
+    "ts-node": "^10.0.0",
+    "typescript": "^6.0.3"
+  },
+  "keywords": [
+    "nist",
+    "800-53",
+    "oscal",
+    "compliance",
+    "security",
+    "grc"
+  ],
+  "license": "MIT",
+  "main": "dist/index.js",
+  "name": "@standards/nist-compliance",
+  "scripts": {
+    "auto-tag": "ts-node scripts/auto-tag.ts",
+    "build": "tsc",
+    "demo": "ts-node demo.ts",
+    "fetch-oscal": "cd oscal && ./fetch-oscal-data.sh",
+    "generate-ssp": "ts-node scripts/generate-ssp.ts",
+    "harvest-evidence": "ts-node scripts/harvest-evidence.ts",
+    "lint": "eslint . --ext .ts",
+    "nist-context": "ts-node src/nist-context-cli.ts",
+    "quickstart": "./quickstart.sh",
+    "scan-annotations": "ts-node src/scan-annotations.ts",
+    "test": "jest",
+    "type-check": "tsc --noEmit",
+    "validate-file": "ts-node src/scan-annotations.ts validate"
+  },
+  "types": "dist/index.d.ts",
+  "version": "1.0.0"
+}

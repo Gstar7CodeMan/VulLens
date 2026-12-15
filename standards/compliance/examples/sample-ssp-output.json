@@ -1,0 +1,167 @@
+{
+  "system-security-plan": {
+    "control-implementation": {
+      "description": "Control implementations derived from repository standards",
+      "implemented-requirements": [
+        {
+          "control-id": "ac-2",
+          "description": "The Standards Repository System implements Account Management through automated controls. Implementation status: implemented. Evidence collected from 1 sources with 85% confidence.",
+          "links": [
+            {
+              "href": "#evidence-src-services-user-management-ts",
+              "media-type": "text/plain",
+              "rel": "evidence"
+            }
+          ],
+          "props": [
+            {
+              "name": "implementation-status",
+              "remarks": "Based on analysis of 1 evidence items",
+              "value": "implemented"
+            }
+          ],
+          "responsible-roles": [
+            {
+              "role-id": "system-owner"
+            },
+            {
+              "role-id": "developer"
+            }
+          ],
+          "statements": [
+            {
+              "description": "This control is implemented with the following implementation approach.",
+              "statement-id": "ac-2_stmt",
+              "uuid": "stmt-ac-2"
+            }
+          ],
+          "uuid": "req-ac-2"
+        }
+      ],
+      "uuid": "ctrl-impl-001"
+    },
+    "import-profile": {
+      "href": "#moderate-baseline",
+      "remarks": "Importing moderate baseline profile"
+    },
+    "metadata": {
+      "last-modified": "2025-01-15T12:00:00.000Z",
+      "oscal-version": "1.1.2",
+      "parties": [
+        {
+          "name": "System Owner Organization",
+          "short-name": "Owner",
+          "type": "organization",
+          "uuid": "party-001"
+        }
+      ],
+      "responsible-parties": [
+        {
+          "party-uuids": [
+            "party-001"
+          ],
+          "role-id": "system-owner"
+        }
+      ],
+      "roles": [
+        {
+          "description": "The individual responsible for the overall system",
+          "id": "system-owner",
+          "title": "System Owner"
+        },
+        {
+          "description": "Personnel responsible for system development and maintenance",
+          "id": "developer",
+          "title": "Developer"
+        },
+        {
+          "description": "Individual responsible for system security",
+          "id": "security-officer",
+          "title": "Information System Security Officer"
+        }
+      ],
+      "title": "System Security Plan - standards",
+      "version": "1.0.0"
+    },
+    "system-characteristics": {
+      "authorization-boundary": {
+        "description": "The authorization boundary encompasses the Express, React application components, PostgreSQL, Redis data stores, and supporting Docker, Kubernetes infrastructure."
+      },
+      "description": "OSCAL-native compliance management system",
+      "security-impact-level": {
+        "security-objective-availability": "moderate",
+        "security-objective-confidentiality": "moderate",
+        "security-objective-integrity": "moderate"
+      },
+      "security-sensitivity-level": "moderate",
+      "status": {
+        "remarks": "Status determined from repository analysis",
+        "state": "under-development"
+      },
+      "system-ids": [
+        {
+          "identifier": "system-001",
+          "scheme": "organizational"
+        }
+      ],
+      "system-information": {
+        "information-types": [
+          {
+            "availability-impact": {
+              "base": "moderate",
+              "selected": "moderate"
+            },
+            "confidentiality-impact": {
+              "base": "high",
+              "selected": "high"
+            },
+            "description": "User credentials and authentication tokens",
+            "integrity-impact": {
+              "base": "high",
+              "selected": "high"
+            },
+            "title": "User Authentication Data",
+            "uuid": "info-type-001"
+          }
+        ]
+      },
+      "system-name": "Standards Repository System",
+      "system-name-short": "SRS"
+    },
+    "system-implementation": {
+      "components": [
+        {
+          "description": "Express, React application providing core functionality",
+          "status": {
+            "state": "operational"
+          },
+          "title": "Application Server",
+          "type": "software",
+          "uuid": "comp-001"
+        },
+        {
+          "description": "PostgreSQL, Redis providing data persistence",
+          "status": {
+            "state": "operational"
+          },
+          "title": "Database Server",
+          "type": "software",
+          "uuid": "comp-002"
+        }
+      ],
+      "description": "Implementation details for Standards Repository System",
+      "users": [
+        {
+          "description": "Personnel responsible for system administration",
+          "role-ids": [
+            "system-administrator"
+          ],
+          "title": "System Administrators",
+          "uuid": "user-001"
+        }
+      ],
+      "uuid": "impl-001"
+    },
+    "uuid": "ssp-001-2025-01-15"
+  }
+}

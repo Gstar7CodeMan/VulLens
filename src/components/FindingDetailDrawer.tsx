@@ -1,0 +1,630 @@
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Code2,
+  ExternalLink,
+  FileJson,
+  FileText,
+  Save,
+  ShieldAlert,
+} from 'lucide-react';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/src/components/ui/sheet';
+import { Button } from '@/src/components/ui/button';
+import { Input, Textarea } from '@/src/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/src/components/ui/select';
+import { CopyButton, ManifestUpgradeDiff, SideBySideCodeDiff } from '@/src/components/CodeDiffView';
+import {
+  buildIssueMarkdownForFinding,
+  exportSingleFindingJson,
+  exportSingleIssueMarkdown,
+} from '@/src/lib/exporters';
+import { mapOwaspToAsvs, SECURE_CODING_RULES } from '@/src/rules';
+import { sanitizeExternalUrl } from '@/src/lib/sanitize';
+import type {
+  CorrelatedFinding,
+  RadarVulnerability,
+  TriageNote,
+  TriageStatus,
+} from '@/src/types/vulnlens';
+import { cn } from '@/src/lib/utils';
+
+interface FindingDetailDrawerProps {
+  finding: CorrelatedFinding | RadarVulnerability | null;
+  triageNote?: TriageNote;
+  onClose: () => void;
+  onSaveTriageNote: (note: TriageNote) => void;
+  onOpenComparatorRule: (ruleId: string) => void;
+}
+
+const LIFECYCLE_META: Record<
+  CorrelatedFinding['lifecycleState'],
+  { label: string; colorClass: string }
+> = {
+  PREDICTED_EARLY: {
+    label: 'Predicted Early (Pre-VIT)',
+    colorClass: 'text-amber-700 dark:text-amber-400',
+  },
+  ACTIVE_VIT: {
+    label: 'Active ServiceNow VIT',
+    colorClass: 'text-rose-700 dark:text-rose-400',
+  },
+  BUILD_DRIFT: {
+    label: 'Build Drift Detected',
+    colorClass: 'text-violet-700 dark:text-violet-400',
+  },
+  BASE_IMAGE_RISK: {
+    label: 'Container Base Image Risk',
+    colorClass: 'text-blue-700 dark:text-blue-400',
+  },
+};
+
+const SEVERITY_TEXT: Record<CorrelatedFinding['severity'], string> = {
+  CRITICAL: 'text-rose-700 dark:text-rose-400',
+  HIGH: 'text-amber-700 dark:text-amber-400',
+  MEDIUM: 'text-blue-700 dark:text-blue-400',
+  LOW: 'text-muted-foreground',
+};
+
+function isCorrelatedFinding(
+  item: CorrelatedFinding | RadarVulnerability
+): item is CorrelatedFinding {
+  return 'lifecycleState' in item;
+}
+
+export function FindingDetailDrawer({
+  finding,
+  triageNote,
+  onClose,
+  onSaveTriageNote,
+  onOpenComparatorRule,
+}: FindingDetailDrawerProps) {
+  const [status, setStatus] = useState<TriageStatus>('OPEN');
+  const [owner, setOwner] = useState('');
+  const [noteText, setNoteText] = useState('');
+  const [savedToast, setSavedToast] = useState(false);
+
+  useEffect(() => {
+    if (!finding) return;
+    setStatus(triageNote?.status || 'OPEN');
+    setOwner(
+      triageNote?.owner ||
+        (isCorrelatedFinding(finding) ? finding.vitRecord?.assignmentGroup || '' : '')
+    );
+    setNoteText(triageNote?.note || '');
+    setSavedToast(false);
+  }, [finding, triageNote]);
+
+  if (!finding) return null;
+
+  const repoFinding = isCorrelatedFinding(finding) ? finding : null;
+  const radarAlert = !isCorrelatedFinding(finding) ? finding : null;
+  const matchedRule = finding.matchedRuleId
+    ? SECURE_CODING_RULES.find((r) => r.id === finding.matchedRuleId)
+    : undefined;
+  const lifecycle = repoFinding ? LIFECYCLE_META[repoFinding.lifecycleState] : null;
+
+  const epssScore =
+    finding.epssScore ??
+    (finding.kevEntry
+      ? 0.94
+      : finding.severity === 'CRITICAL'
+      ? 0.65
+      : finding.severity === 'HIGH'
+      ? 0.29
+      : 0.08);
+  const epssPercentile =
+    finding.epssPercentile ??
+    (finding.kevEntry
+      ? 99.6
+      : finding.severity === 'CRITICAL'
+      ? 97.5
+      : finding.severity === 'HIGH'
+      ? 91.0
+      : 72.0);
+  const owaspAsvs = finding.owaspAsvs || mapOwaspToAsvs(finding.owaspCategory);
+  const affectedRange =
+    finding.affectedRange ||
+    (finding.fixedVersion ? `< ${finding.fixedVersion}` : 'Verify upstream advisory');
+
+  const githubIssueMd = buildIssueMarkdownForFinding(finding, 'github', triageNote);
+  const adoWorkItemMd = buildIssueMarkdownForFinding(finding, 'ado', triageNote);
+
+  const handleSave = () => {
+    onSaveTriageNote({
+      findingId: finding.id,
+      status,
+      owner: owner.trim() || undefined,
+      note: noteText.trim(),
+      updatedAt: new Date().toISOString(),
+    });
+    setSavedToast(true);
+    setTimeout(() => setSavedToast(false), 2000);
+  };
+
+  return (
+    <Sheet open={Boolean(finding)} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="w-full sm:max-w-2xl p-0">
+        <SheetHeader className="bg-muted/40">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className={cn('font-semibold', SEVERITY_TEXT[finding.severity])}>
+              {finding.severity}
+            </span>
+            <span>·</span>
+            <span className="font-mono tabular-nums text-foreground font-medium">
+              CVSS {finding.cvssScore.toFixed(1)}
+            </span>
+            <span>·</span>
+            {lifecycle ? (
+              <span className={cn('font-medium', lifecycle.colorClass)}>{lifecycle.label}</span>
+            ) : (
+              <span className="font-medium text-blue-700 dark:text-blue-400">
+                Global Radar · {radarAlert?.source}
+              </span>
+            )}
+            <span>·</span>
+            <span>
+              {finding.ecosystem}
+              {repoFinding ? ` (${repoFinding.scope})` : ''}
+            </span>
+          </div>
+          <SheetTitle className="font-mono text-lg text-foreground pt-1">
+            {finding.cveId}
+            {finding.advisoryId !== finding.cveId && (
+              <span className="ml-2 text-xs font-normal text-muted-foreground">
+                ({finding.advisoryId})
+              </span>
+            )}
+          </SheetTitle>
+          <SheetDescription className="text-muted-foreground text-xs leading-relaxed">
+            {finding.title}
+          </SheetDescription>
+        </SheetHeader>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
+          {/* Quick Export Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
+            <span className="text-xs font-medium text-muted-foreground">Export Ticket Payload</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <CopyButton text={githubIssueMd} label="Copy GitHub Issue" />
+              <CopyButton text={adoWorkItemMd} label="Copy Azure DevOps" />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => exportSingleIssueMarkdown(finding, 'github', triageNote)}
+              >
+                <FileText className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+                <span>.md</span>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2.5 text-[11px]"
+                onClick={() => exportSingleFindingJson(finding, triageNote)}
+              >
+                <FileJson className="h-3 w-3 text-muted-foreground" />
+                <span>.json</span>
+              </Button>
+            </div>
+          </div>
+
+          {/* CISA KEV Alert Block */}
+          {finding.kevEntry && (
+            <div className="rounded-lg border border-rose-200 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/30 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 text-rose-700 dark:text-rose-300 font-semibold text-xs">
+                  <ShieldAlert className="h-4 w-4 text-rose-600 dark:text-rose-400 shrink-0" />
+                  <span>CISA Known Exploited Vulnerability (KEV)</span>
+                </div>
+                <span className="font-mono text-xs tabular-nums font-medium text-rose-700 dark:text-rose-200">
+                  Due {finding.kevEntry.dueDate}
+                </span>
+              </div>
+              <p className="text-xs text-rose-900/90 dark:text-rose-100/90 leading-relaxed">
+                {finding.kevEntry.requiredAction}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pt-1.5 border-t border-rose-200/80 dark:border-rose-500/20">
+                <span>
+                  Ransomware Campaign Use:{' '}
+                  <strong
+                    className={
+                      finding.kevEntry.knownRansomwareCampaignUse === 'Known'
+                        ? 'text-rose-700 dark:text-rose-300'
+                        : 'text-amber-700 dark:text-amber-300'
+                    }
+                  >
+                    {finding.kevEntry.knownRansomwareCampaignUse}
+                  </strong>
+                </span>
+                <span>·</span>
+                <span className="font-mono tabular-nums">
+                  Added {finding.kevEntry.dateAdded}
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* CVSS + EPSS Exploit Context & Aging / SLA */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="rounded-lg border border-border bg-muted/30 p-3.5">
+              <div className="text-[11px] text-muted-foreground">CVSS Base Score</div>
+              <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                {finding.cvssScore.toFixed(1)}{' '}
+                <span className={cn('text-xs font-semibold', SEVERITY_TEXT[finding.severity])}>
+                  {finding.severity}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-border bg-muted/30 p-3.5">
+              <div className="text-[11px] text-muted-foreground">EPSS Probability</div>
+              <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-amber-700 dark:text-amber-400">
+                {(epssScore * 100).toFixed(1)}%
+                <span className="ml-1.5 text-[11px] font-normal text-muted-foreground">
+                  P{epssPercentile.toFixed(0)}
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-border bg-muted/30 p-3.5">
+              <div className="text-[11px] text-muted-foreground">First Found &amp; Age</div>
+              <div className="mt-1 font-mono text-base font-semibold tabular-nums text-foreground">
+                {repoFinding ? `${repoFinding.agingDays ?? 0}d old` : radarAlert?.publishedAt.slice(0, 10)}
+              </div>
+              <div className="text-[11px] text-muted-foreground truncate">
+                {repoFinding
+                  ? `${repoFinding.firstFoundAt || 'Today'} (${repoFinding.firstFoundSource || 'Scan'})`
+                  : 'Advisory published'}
+              </div>
+            </div>
+
+            <div className="rounded-lg border border-border bg-muted/30 p-3.5">
+              <div className="text-[11px] text-muted-foreground">
+                {repoFinding ? 'SLA / Fix Effort' : 'Affected Range'}
+              </div>
+              {repoFinding ? (
+                <>
+                  <div
+                    className={cn(
+                      'mt-1 font-mono text-sm font-semibold tabular-nums',
+                      repoFinding.slaDaysRemaining !== undefined && repoFinding.slaDaysRemaining < 0
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-foreground'
+                    )}
+                  >
+                    {repoFinding.slaDaysRemaining !== undefined
+                      ? repoFinding.slaDaysRemaining < 0
+                        ? `Overdue ${Math.abs(repoFinding.slaDaysRemaining)}d`
+                        : `${repoFinding.slaDaysRemaining}d left`
+                      : repoFinding.fixEffort}
+                  </div>
+                  <div className="text-[11px] text-muted-foreground truncate">
+                    {repoFinding.fixEffort} · {affectedRange}
+                  </div>
+                </>
+              ) : (
+                <div className="mt-1.5 font-mono text-xs text-foreground break-words">
+                  {affectedRange}
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Version Lineage Path for Repo Correlated Findings */}
+          {repoFinding ? (
+            <section className="space-y-2.5">
+              <h3 className="text-xs font-semibold text-foreground">Version Reconciliation Path</h3>
+              <div className="rounded-lg border border-border bg-muted/30 p-4">
+                <div className="font-mono text-xs text-muted-foreground mb-3">
+                  {repoFinding.packageName}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-center">
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-muted-foreground">Git Manifest</div>
+                    <div
+                      className={cn(
+                        'font-mono text-sm font-semibold tabular-nums',
+                        repoFinding.lifecycleState === 'BUILD_DRIFT'
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : 'text-foreground'
+                      )}
+                    >
+                      {repoFinding.manifestVersion || 'Not in Git'}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground truncate">
+                      {repoFinding.manifestSource || '—'}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <ArrowRight className="h-3 w-3" />
+                      <span>Built Artifact</span>
+                    </div>
+                    <div
+                      className={cn(
+                        'font-mono text-sm font-semibold tabular-nums',
+                        repoFinding.artifactVersion
+                          ? 'text-violet-700 dark:text-violet-400'
+                          : 'text-muted-foreground'
+                      )}
+                    >
+                      {repoFinding.artifactVersion || 'Not scanned'}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground truncate">
+                      {repoFinding.artifactRecord?.scanner || 'No export'}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <ArrowRight className="h-3 w-3" />
+                      <span>ServiceNow VIT</span>
+                    </div>
+                    <div
+                      className={cn(
+                        'font-mono text-sm font-semibold tabular-nums',
+                        repoFinding.vitVersion
+                          ? 'text-rose-700 dark:text-rose-400'
+                          : 'text-amber-700 dark:text-amber-400'
+                      )}
+                    >
+                      {repoFinding.vitVersion || 'Pre-VIT'}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground truncate">
+                      {repoFinding.vitRecord?.vitNumber || 'No VIT opened'}
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <ArrowRight className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                      <span>Target Patched</span>
+                    </div>
+                    <div className="font-mono text-sm font-semibold tabular-nums text-emerald-700 dark:text-emerald-400 break-all">
+                      {repoFinding.fixedVersion || 'Verify upstream'}
+                    </div>
+                    <div className="text-[11px] text-muted-foreground">
+                      {repoFinding.lifecycleState === 'BUILD_DRIFT'
+                        ? 'Rebuild & redeploy'
+                        : 'Minimum safe target'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">{repoFinding.summary}</p>
+            </section>
+          ) : (
+            <section className="space-y-2">
+              <h3 className="text-xs font-semibold text-foreground">Advisory Assessment</h3>
+              <p className="text-xs text-muted-foreground leading-relaxed rounded-lg border border-border bg-muted/30 p-4">
+                {finding.summary}
+              </p>
+            </section>
+          )}
+
+          {/* ServiceNow VIT Metadata */}
+          {repoFinding?.vitRecord && (
+            <section className="space-y-2.5">
+              <h3 className="text-xs font-semibold text-foreground">
+                ServiceNow Vulnerability Response (VIT)
+              </h3>
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-3 rounded-lg border border-border bg-muted/30 p-4 text-xs">
+                <div>
+                  <div className="text-muted-foreground text-[11px]">VIT Number</div>
+                  <div className="font-mono font-medium text-foreground mt-0.5">
+                    {repoFinding.vitRecord.vitNumber}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground text-[11px]">Configuration Item (CI)</div>
+                  <div className="font-mono text-blue-700 dark:text-blue-400 mt-0.5 truncate">
+                    {repoFinding.vitRecord.configurationItem}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground text-[11px]">Assignment Group</div>
+                  <div className="text-foreground mt-0.5">
+                    {repoFinding.vitRecord.assignmentGroup}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground text-[11px]">VIT State</div>
+                  <div className="text-foreground mt-0.5">{repoFinding.vitRecord.state}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground text-[11px]">SLA Due Date</div>
+                  <div className="font-mono tabular-nums font-medium text-amber-700 dark:text-amber-400 mt-0.5">
+                    {repoFinding.vitRecord.dueDate || '—'}
+                  </div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground text-[11px]">First Found</div>
+                  <div className="font-mono tabular-nums text-muted-foreground mt-0.5">
+                    {repoFinding.vitRecord.firstFound || '—'}
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* OWASP Top 10:2021, OWASP ASVS 4.0 & CWE */}
+          <section className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-foreground">
+                OWASP Top 10:2021, ASVS 4.0 &amp; CWE Mapping
+              </h3>
+              {matchedRule && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 text-xs text-blue-700 dark:text-blue-400"
+                  onClick={() => onOpenComparatorRule(matchedRule.id)}
+                >
+                  <Code2 className="h-3.5 w-3.5" />
+                  <span>Open in Secure Code Fixes</span>
+                </Button>
+              )}
+            </div>
+            <div className="space-y-1.5 text-xs rounded-lg border border-border bg-muted/30 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">
+                  {finding.owaspCategory}
+                </span>
+                <span className="text-muted-foreground">—</span>
+                <span className="text-foreground font-medium">{finding.owaspName}</span>
+                <span className="text-muted-foreground">·</span>
+                <span className="font-mono text-muted-foreground">{finding.cweIds.join(', ')}</span>
+              </div>
+              <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-mono">
+                {owaspAsvs}
+              </div>
+            </div>
+          </section>
+
+          {/* Copy-Ready Manifest Upgrade Diff */}
+          {repoFinding?.manifestDiff && (
+            <section className="space-y-2.5">
+              <h3 className="text-xs font-semibold text-foreground">Copy-Ready Manifest Patch</h3>
+              <ManifestUpgradeDiff
+                filename={repoFinding.manifestDiff.filename}
+                before={repoFinding.manifestDiff.before}
+                after={repoFinding.manifestDiff.after}
+                language={repoFinding.manifestDiff.language}
+              />
+            </section>
+          )}
+
+          {/* Code Remediation Preview */}
+          {matchedRule && (
+            <section className="space-y-2.5">
+              <h3 className="text-xs font-semibold text-foreground">
+                Secure Coding Remediation ({matchedRule.framework})
+              </h3>
+              <SideBySideCodeDiff
+                vulnerableCode={matchedRule.vulnerableCode}
+                remediatedCode={matchedRule.remediatedCode}
+                language={matchedRule.language}
+                compact
+              />
+            </section>
+          )}
+
+          {/* Local Triage Notes (IndexedDB) */}
+          <section className="space-y-3 pt-3 border-t border-border">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-foreground">
+                Local Triage Notes (IndexedDB)
+              </h3>
+              {savedToast && (
+                <span className="inline-flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Saved locally
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-[11px] text-muted-foreground">Disposition</label>
+                <Select value={status} onValueChange={(v) => setStatus(v as TriageStatus)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="OPEN">Open</SelectItem>
+                    <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                    <SelectItem value="MITIGATED">Mitigated / Patch Ready</SelectItem>
+                    <SelectItem value="ACCEPTED_RISK">Accepted Risk (Waiver)</SelectItem>
+                    <SelectItem value="FALSE_POSITIVE">False Positive / Unreachable</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-[11px] text-muted-foreground">Owner / Team</label>
+                <Input
+                  value={owner}
+                  onChange={(e) => setOwner(e.target.value)}
+                  placeholder="e.g. AppSec-Core"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] text-muted-foreground">
+                Reachability &amp; Remediation Notes
+              </label>
+              <Textarea
+                value={noteText}
+                onChange={(e) => setNoteText(e.target.value)}
+                placeholder="Document exploitability, PR link, ServiceNow VIT sync status, or rebuild ticket..."
+                rows={3}
+              />
+            </div>
+
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-muted-foreground">
+                {triageNote?.updatedAt
+                  ? `Last saved ${new Date(triageNote.updatedAt).toLocaleString()}`
+                  : 'Stored strictly in browser IndexedDB'}
+              </span>
+              <Button type="button" size="sm" onClick={handleSave}>
+                <Save className="h-3.5 w-3.5" />
+                <span>Save Note</span>
+              </Button>
+            </div>
+          </section>
+
+          {/* Advisory References */}
+          {(() => {
+            const safeRefs = finding.references
+              .map((ref) => {
+                const safeUrl = sanitizeExternalUrl(ref.url);
+                return safeUrl ? { ...ref, url: safeUrl } : null;
+              })
+              .filter((r): r is { type: string; url: string } => Boolean(r));
+            if (safeRefs.length === 0) return null;
+            return (
+              <section className="space-y-2 pt-3 border-t border-border">
+                <h3 className="text-xs font-semibold text-muted-foreground">
+                  External Advisory References
+                </h3>
+                <ul className="space-y-1.5">
+                  {safeRefs.slice(0, 5).map((ref, idx) => (
+                    <li key={idx}>
+                      <a
+                        href={ref.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 text-xs text-blue-700 dark:text-blue-400 hover:underline break-all"
+                      >
+                        <ExternalLink className="h-3 w-3 shrink-0" />
+                        <span>{ref.url}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })()}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}

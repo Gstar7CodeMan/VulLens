@@ -1,0 +1,107 @@
+{
+  "schemaVersion": "1.0.0",
+  "ecosystem": "npm",
+  "language": "typescript-node",
+  "rules": [
+    {
+      "id": "ts-axios-ssrf-redirect",
+      "language": "typescript-node",
+      "framework": "TypeScript / Node.js (Axios & Express)",
+      "title": "Server-Side Request Forgery (SSRF) & Credential Leakage via Axios",
+      "cweId": "CWE-918",
+      "owaspId": "A10:2021",
+      "severity": "HIGH",
+      "relatedPackages": ["axios"],
+      "relatedCves": ["CVE-2023-45857", "CVE-2024-39338"],
+      "summary": "Passing unvalidated URLs to Axios allows attackers to pivot to internal cloud metadata services (169.254.169.254) or leak XSRF-TOKEN cookies across origins.",
+      "impact": "Exposure of AWS/GCP instance credentials, internal service enumeration, and cross-site token theft.",
+      "remediationChecklist": [
+        "Upgrade axios to >= 1.7.4 to patch SSRF and XSRF-TOKEN leakage.",
+        "Validate URL protocol (https: only) and enforce an explicit hostname allowlist.",
+        "Set maxRedirects: 0 and verify resolved DNS IPs are public unicast addresses."
+      ],
+      "vulnerableCode": "import express from 'express';\nimport axios from 'axios';\n\napp.post('/api/preview-webhook', async (req, res) => {\n  const { targetUrl } = req.body;\n  // Vulnerable: unvalidated URL allows access to http://169.254.169.254/latest/meta-data/\n  const upstream = await axios.get(targetUrl, {\n    withCredentials: true,\n  });\n  res.json({ status: upstream.status, preview: upstream.data });\n});",
+      "remediatedCode": "import express from 'express';\nimport axios from 'axios';\n\nconst ALLOWED_HOSTS = new Set(['hooks.slack.com', 'api.pagerduty.com']);\n\napp.post('/api/preview-webhook', async (req, res) => {\n  const parsed = new URL(String(req.body.targetUrl ?? ''));\n  if (parsed.protocol !== 'https:' || !ALLOWED_HOSTS.has(parsed.hostname)) {\n    return res.status(400).json({ error: 'Target host is not on the approved allowlist.' });\n  }\n  // Safe: allowlisted HTTPS origin, no redirects, no ambient credentials\n  const upstream = await axios.get(parsed.toString(), {\n    maxRedirects: 0,\n    timeout: 4000,\n    withCredentials: false,\n  });\n  return res.json({ status: upstream.status });\n});",
+      "manifestUpgrade": {
+        "filename": "package.json",
+        "before": "\"axios\": \"^1.5.1\"",
+        "after": "\"axios\": \"^1.7.4\""
+      }
+    },
+    {
+      "id": "ts-jsonwebtoken-weak-verify",
+      "language": "typescript-node",
+      "framework": "TypeScript / Node.js (jsonwebtoken)",
+      "title": "JWT Signature Bypass & Algorithm Confusion in jsonwebtoken",
+      "cweId": "CWE-347",
+      "owaspId": "A02:2021",
+      "severity": "HIGH",
+      "relatedPackages": ["jsonwebtoken"],
+      "relatedCves": ["CVE-2022-23529", "CVE-2022-23540"],
+      "summary": "Using jsonwebtoken < 9.0.0 without pinning algorithms or passing untrusted key objects enables signature verification bypass or remote code execution via malicious secretOrPublicKey.toString.",
+      "impact": "Complete authentication bypass and forged administrative JWT sessions.",
+      "remediationChecklist": [
+        "Upgrade jsonwebtoken to >= 9.0.2.",
+        "Always pass an explicit algorithms array (e.g., ['RS256']) plus issuer and audience checks.",
+        "Never use jwt.decode() for authorization decisions."
+      ],
+      "vulnerableCode": "import jwt from 'jsonwebtoken';\n\nexport function authenticateRequest(authHeader: string) {\n  const token = authHeader.replace(/^Bearer\\s+/i, '');\n  // Vulnerable: no algorithm pinning; accepts 'none' or HS256/RS256 confusion\n  return jwt.verify(token, process.env.JWT_PUBLIC_KEY!);\n}",
+      "remediatedCode": "import jwt, { JwtPayload } from 'jsonwebtoken';\n\nexport function authenticateRequest(authHeader: string): JwtPayload {\n  const token = authHeader.replace(/^Bearer\\s+/i, '');\n  // Safe: jsonwebtoken >= 9.0.2 with explicit asymmetric algorithm & claim verification\n  const verified = jwt.verify(token, process.env.JWT_PUBLIC_KEY!, {\n    algorithms: ['RS256'],\n    issuer: 'https://auth.enterprise.internal',\n    audience: 'payments-api',\n    clockTolerance: 5,\n  });\n  if (typeof verified === 'string') throw new Error('Invalid token payload');\n  return verified;\n}",
+      "manifestUpgrade": {
+        "filename": "package.json",
+        "before": "\"jsonwebtoken\": \"8.5.1\"",
+        "after": "\"jsonwebtoken\": \"9.0.2\""
+      }
+    },
+    {
+      "id": "ts-lodash-prototype-pollution",
+      "language": "typescript-node",
+      "framework": "TypeScript / Node.js (Lodash)",
+      "title": "Prototype Pollution via Unsanitized Deep Object Merge",
+      "cweId": "CWE-1321",
+      "owaspId": "A06:2021",
+      "severity": "HIGH",
+      "relatedPackages": ["lodash", "minimist"],
+      "relatedCves": ["CVE-2020-8203", "CVE-2021-23337", "CVE-2021-44906"],
+      "summary": "Merging untrusted JSON payloads with vulnerable lodash versions (< 4.17.21) or recursive custom merge helpers allows __proto__ and constructor.prototype injection.",
+      "impact": "Authorization flag tampering (e.g., isAdmin=true across objects), denial of service, or RCE in template engines.",
+      "remediationChecklist": [
+        "Upgrade lodash to >= 4.17.21 and minimist to >= 1.2.8.",
+        "Validate incoming payloads with strict schema allowlists (Zod) before merging.",
+        "Reject keys named __proto__, constructor, and prototype."
+      ],
+      "vulnerableCode": "import _ from 'lodash';\n\nexport function updateUserPreferences(current: Record<string, unknown>, payload: unknown) {\n  // Vulnerable: lodash < 4.17.21 allows __proto__.isAdmin injection\n  return _.merge({}, current, payload);\n}",
+      "remediatedCode": "const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);\n\nexport function updateUserPreferences(\n  current: Record<string, string | boolean>,\n  payload: Record<string, unknown>\n) {\n  const next = Object.create(null) as Record<string, string | boolean>;\n  Object.assign(next, current);\n  for (const [key, value] of Object.entries(payload)) {\n    if (FORBIDDEN_KEYS.has(key)) continue;\n    if (typeof value === 'string' || typeof value === 'boolean') {\n      next[key] = value;\n    }\n  }\n  return next;\n}",
+      "manifestUpgrade": {
+        "filename": "package.json",
+        "before": "\"lodash\": \"4.17.15\"",
+        "after": "\"lodash\": \"4.17.21\""
+      }
+    },
+    {
+      "id": "ts-express-open-redirect-path-traversal",
+      "language": "typescript-node",
+      "framework": "TypeScript / Express & React",
+      "title": "Express Open Redirect & Path Traversal in Static Artifact Downloads",
+      "cweId": "CWE-22",
+      "owaspId": "A01:2021",
+      "severity": "HIGH",
+      "relatedPackages": ["express", "send", "serve-static"],
+      "relatedCves": ["CVE-2024-29041", "CVE-2024-43796"],
+      "summary": "Outdated Express 4.x (< 4.21.0) suffers from open redirect & XSS in res.redirect/res.location, while uncanonicalized path.join enables directory traversal.",
+      "impact": "Arbitrary file disclosure (/etc/passwd, .env) and phishing redirects from trusted corporate origins.",
+      "remediationChecklist": [
+        "Upgrade express to >= 4.21.2.",
+        "Resolve canonical paths with path.resolve and verify startsWith(SAFE_ROOT + path.sep).",
+        "Validate redirect targets against an allowlist of relative application paths."
+      ],
+      "vulnerableCode": "import path from 'path';\nimport express from 'express';\n\napp.get('/api/reports/download', (req, res) => {\n  const file = String(req.query.file ?? '');\n  // Vulnerable: '../../.env' escapes the reports directory\n  res.sendFile(path.join('/var/app/reports', file));\n});",
+      "remediatedCode": "import path from 'path';\nimport express from 'express';\n\nconst REPORTS_ROOT = path.resolve('/var/app/reports');\n\napp.get('/api/reports/download', (req, res) => {\n  const requested = path.basename(String(req.query.file ?? ''));\n  const resolved = path.resolve(REPORTS_ROOT, requested);\n  // Safe: canonical containment check blocks '../' traversal\n  if (!resolved.startsWith(REPORTS_ROOT + path.sep)) {\n    return res.status(403).json({ error: 'Access denied' });\n  }\n  return res.sendFile(resolved);\n});",
+      "manifestUpgrade": {
+        "filename": "package.json",
+        "before": "\"express\": \"4.18.2\"",
+        "after": "\"express\": \"4.21.2\""
+      }
+    }
+  ]
+}
