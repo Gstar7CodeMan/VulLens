@@ -243,7 +243,6 @@ export function SideBySideCodeDiff({
 
   return (
     <div className={cn('grid gap-4', compact ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-2')}>
-      {/* Vulnerable Panel */}
       <div className="rounded-lg border border-rose-200 dark:border-rose-500/30 bg-slate-50 dark:bg-[#0d1117] overflow-hidden flex flex-col">
         <div className="flex items-center justify-between px-3.5 py-2 border-b border-rose-200/80 dark:border-border bg-rose-50/80 dark:bg-rose-950/25">
           <span className="text-xs font-semibold text-rose-700 dark:text-rose-300">
@@ -265,7 +264,6 @@ export function SideBySideCodeDiff({
         </div>
       </div>
 
-      {/* Remediated Panel */}
       <div className="rounded-lg border border-emerald-200 dark:border-emerald-500/30 bg-slate-50 dark:bg-[#0d1117] overflow-hidden flex flex-col">
         <div className="flex items-center justify-between px-3.5 py-2 border-b border-emerald-200/80 dark:border-border bg-emerald-50/80 dark:bg-emerald-950/25">
           <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">

@@ -1,1 +1,0 @@
-# Resources for ci-cd

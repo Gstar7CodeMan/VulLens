@@ -197,7 +197,6 @@ export function FindingDetailDrawer({
         </SheetHeader>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-          {/* Quick Export & Advisor Actions */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
             <span className="text-xs font-medium text-muted-foreground">Quick Actions</span>
             <div className="flex flex-wrap items-center gap-2">
@@ -239,7 +238,6 @@ export function FindingDetailDrawer({
             </div>
           </div>
 
-          {/* CISA KEV Alert Block */}
           {finding.kevEntry && (
             <div className="rounded-lg border border-rose-200 dark:border-rose-500/40 bg-rose-50 dark:bg-rose-950/30 p-4 space-y-2.5">
               <div className="flex items-center justify-between gap-3">
@@ -275,7 +273,6 @@ export function FindingDetailDrawer({
             </div>
           )}
 
-          {/* CVSS + EPSS Exploit Context & Aging / SLA */}
           <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div className="rounded-lg border border-border bg-muted/30 p-3.5">
               <div className="text-[11px] text-muted-foreground">CVSS Base Score</div>
@@ -341,7 +338,6 @@ export function FindingDetailDrawer({
             </div>
           </section>
 
-          {/* Version Lineage Path for Repo Correlated Findings */}
           {repoFinding ? (
             <section className="space-y-2.5">
               <h3 className="text-xs font-semibold text-foreground">Version Reconciliation Path</h3>
@@ -434,7 +430,6 @@ export function FindingDetailDrawer({
             </section>
           )}
 
-          {/* ServiceNow VIT Metadata */}
           {repoFinding?.vitRecord && (
             <section className="space-y-2.5">
               <h3 className="text-xs font-semibold text-foreground">
@@ -479,7 +474,6 @@ export function FindingDetailDrawer({
             </section>
           )}
 
-          {/* OWASP Top 10:2021, OWASP ASVS 4.0 & CWE */}
           <section className="space-y-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold text-foreground">
@@ -514,7 +508,6 @@ export function FindingDetailDrawer({
             </div>
           </section>
 
-          {/* Copy-Ready Manifest Upgrade Diff */}
           {repoFinding?.manifestDiff && (
             <section className="space-y-2.5">
               <h3 className="text-xs font-semibold text-foreground">Copy-Ready Manifest Patch</h3>
@@ -527,7 +520,6 @@ export function FindingDetailDrawer({
             </section>
           )}
 
-          {/* Code Remediation Preview */}
           {matchedRule && (
             <section className="space-y-3">
               <h3 className="text-xs font-semibold text-foreground">
@@ -574,7 +566,6 @@ export function FindingDetailDrawer({
             </section>
           )}
 
-          {/* Local Triage Notes (IndexedDB) */}
           <section className="space-y-3 pt-3 border-t border-border">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold text-foreground">
@@ -639,7 +630,6 @@ export function FindingDetailDrawer({
             </div>
           </section>
 
-          {/* Advisory References */}
           {(() => {
             const safeRefs = finding.references
               .map((ref) => {

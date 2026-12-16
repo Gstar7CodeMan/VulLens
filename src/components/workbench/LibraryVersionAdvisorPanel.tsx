@@ -171,7 +171,6 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
 
   return (
     <div className="space-y-4">
-      {/* Search & Registry Query Bar */}
       <div className="rounded-lg border border-border bg-card p-4 space-y-3">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
           <div>
@@ -244,7 +243,6 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
           </Button>
         </form>
 
-        {/* Popular Developer Libraries Quick Lookup */}
         <div className="flex flex-wrap items-center gap-1.5 text-[11px] pt-0.5">
           <span className="text-muted-foreground mr-1">Popular libraries:</span>
           {POPULAR_LIBRARY_CHIPS.map((chip) => (
@@ -261,7 +259,6 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
         </div>
       </div>
 
-      {/* Error State */}
       {lookupError && (
         <div
           role="alert"
@@ -272,7 +269,6 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
         </div>
       )}
 
-      {/* Detailed Library Result Card */}
       {result && (
         <div className="rounded-lg border border-border bg-card overflow-hidden">
           <div className="p-4 sm:p-5 border-b border-border flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -341,7 +337,6 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
               </div>
             </div>
 
-            {/* Repo Comparison Callout */}
             {result.repoCurrentVersion && (
               <div className="rounded-md border border-border bg-muted/40 px-3.5 py-2.5 text-xs shrink-0 space-y-0.5">
                 <div className="text-[11px] text-muted-foreground">Installed in Your Repo</div>
@@ -356,7 +351,6 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-border">
-            {/* Copy-Ready Upgrade Snippets */}
             <div className="lg:col-span-7 p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold text-foreground">
@@ -424,7 +418,6 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
               })()}
             </div>
 
-            {/* Recent Stable Release History */}
             <div className="lg:col-span-5 p-4 space-y-2.5">
               <h4 className="text-xs font-semibold text-foreground">
                 Recent Stable Releases
@@ -459,7 +452,6 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
             </div>
           </div>
 
-          {/* Pre-Upgrade Security & Supply-Chain Guardrails */}
           {(() => {
             const ecoCommandMap: Record<
               RegistryEcosystem,
@@ -598,7 +590,6 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
         </div>
       )}
 
-      {/* Batch Repo Dependencies vs. Latest Available Version Matrix */}
       <div className="rounded-lg border border-border bg-card overflow-hidden">
         <div className="px-4 py-3 border-b border-border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
           <div>

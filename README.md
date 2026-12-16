@@ -6,6 +6,7 @@
 [![Zero Backend](https://img.shields.io/badge/Architecture-100%25_Browser--Local-10B981.svg)](#strict-zero-backend--public-hosting-security)
 [![CSP Hardened](https://img.shields.io/badge/CSP-Strict_Connect--Src-38BDF8.svg)](#strict-zero-backend--public-hosting-security)
 [![TypeScript](https://img.shields.io/badge/TypeScript-React_19-3178C6.svg)](https://www.typescriptlang.org/)
+[![Audited by Antigravity](https://img.shields.io/badge/Security-Audited_by_Antigravity-111113.svg)](#strict-zero-backend--public-hosting-security)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-A78BFA.svg)](./CONTRIBUTING.md)
 
 ---
@@ -14,11 +15,12 @@
 
 VulnLens is architected to be hosted safely on static public infrastructure (such as **GitHub Pages**) with zero server components, zero credentials, and zero data exfiltration:
 
-- **Strict Content Security Policy (CSP)**: `index.html` enforces a strict CSP allowing `connect-src` **only** to `'self'`, `https://api.osv.dev`, `https://storage.googleapis.com`, `https://services.nvd.nist.gov`, and `https://www.cisa.gov`.
+- **Strict Content Security Policy (CSP)**: `index.html` enforces a strict CSP allowing `connect-src` **only** to `'self'`, `https://api.osv.dev`, `https://api.deps.dev`, `https://storage.googleapis.com`, `https://services.nvd.nist.gov`, `https://www.cisa.gov`, `https://raw.githubusercontent.com`, `https://api.github.com`, and `https://api.first.org`.
 - **Zero External CDN Dependencies**: All UI fonts (`@fontsource/plus-jakarta-sans`, `@fontsource/jetbrains-mono`) and assets are bundled locally by Vite.
-- **Untrusted Input Hardening**: External CVE descriptions, package names, and uploaded ServiceNow CSV fields are rendered strictly through React text nodes (zero `dangerouslySetInnerHTML`), and CSV exports neutralize formula-injection prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`).
+- **Untrusted Input Hardening**: External CVE descriptions, package names, and uploaded ServiceNow CSV fields are rendered strictly through React text nodes (zero `dangerouslySetInnerHTML`), external URLs are scheme-validated, and CSV exports neutralize formula-injection prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`).
 - **Browser-Local IndexedDB Storage**: Workspaces, custom Tech Stack Profiles, radar caches, OSV advisories keyed by `(id, modified)`, and local triage notes persist strictly in IndexedDB with one-click **Export (.json)**, **Import (.json)**, and **Wipe Local Data**.
-- **Air-Gap Kill-Switch**: Toggling **Air-Gap** immediately halts auto-refresh timers and blocks all external `fetch()` calls at the network guard layer, logging every blocked attempt in **Privacy & Audit**.
+- **Air-Gap Kill-Switch**: Toggling **Air-Gap** immediately halts auto-refresh timers and blocks all external `fetch()`, `XMLHttpRequest`, and `sendBeacon` calls at the browser guard layer, logging every blocked attempt in **Privacy & Audit**.
+- **Independent Security & Architecture Review**: Audited by **Antigravity** (CSP, Air-Gap egress guard, external link sanitization, and zero-vulnerability dependency check).
 
 ---
 
@@ -45,6 +47,7 @@ VulnLens is architected to be hosted safely on static public infrastructure (suc
   - `typescript-node.json`
   - `python-api.json`
   - `dockerfile.json`
+  - `cloud-iac.json`
   - `owasp-cwe-map.json`
 - Side-by-side **Vulnerable Code vs. Secure Fix** diffs plus copy-ready version-bump diffs.
 

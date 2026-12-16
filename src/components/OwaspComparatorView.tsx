@@ -112,11 +112,9 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
           )}
         </div>
 
-        {/* Code Comparator Tabs */}
         {(['java-spring', 'typescript-node', 'python-api', 'dockerfile', 'cloud-iac'] as const).map((langTab) => (
           <TabsContent key={langTab} value={langTab}>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-              {/* Left Rule Selector List */}
               <div className="lg:col-span-4 rounded-lg border border-border bg-card divide-y divide-border overflow-hidden lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">
                 {rulesForTab.length === 0 ? (
                   <div className="p-6 text-xs text-muted-foreground text-center space-y-2">
@@ -173,7 +171,6 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
                 )}
               </div>
 
-              {/* Right Comparator Stage */}
               <div className="lg:col-span-8 space-y-5">
                 {activeRule && (
                   <>
@@ -227,7 +224,6 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
                       />
                     )}
 
-                    {/* Defensive Verification Playbook (Burp Repeater / OWASP ZAP / Staging Check) */}
                     {activeRule.securityVerification && (
                       <div className="rounded-lg border border-border bg-card overflow-hidden">
                         <div className="px-4 py-3 border-b border-border bg-muted/35 flex flex-wrap items-center justify-between gap-2">
@@ -321,7 +317,6 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
           </TabsContent>
         ))}
 
-        {/* OWASP Top 10:2021 Matrix */}
         <TabsContent value="owasp-map">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {OWASP_CATEGORIES.map((cat) => (

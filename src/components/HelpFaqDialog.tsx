@@ -125,7 +125,6 @@ export function HelpFaqDialog({
             </TabsTrigger>
           </TabsList>
 
-          {/* TAB 1: HOW TO USE */}
           <TabsContent value="guide" className="space-y-4 pt-2">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-1">
@@ -203,7 +202,6 @@ export function HelpFaqDialog({
             </div>
           </TabsContent>
 
-          {/* TAB 2: LIVE & OFFLINE SELF-TEST */}
           <TabsContent value="selftest" className="space-y-4 pt-2">
             <div className="rounded-lg border border-border bg-muted/30 p-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -302,7 +300,6 @@ export function HelpFaqDialog({
             )}
           </TabsContent>
 
-          {/* TAB 3: FAQ */}
           <TabsContent value="faq" className="space-y-3 pt-2">
             {FAQ_ITEMS.map((item, idx) => (
               <div

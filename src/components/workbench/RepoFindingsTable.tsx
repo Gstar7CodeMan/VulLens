@@ -233,7 +233,6 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
 
   return (
     <div className="space-y-4">
-      {/* Filter Toolbar */}
       <div className="rounded-lg border border-border bg-card p-3.5 space-y-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="relative flex-1 min-w-[200px]">
@@ -386,7 +385,6 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
         )}
       </div>
 
-      {/* Role-Adapted Findings Data Grid */}
       <div className="rounded-lg border border-border bg-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[780px] text-left border-collapse">

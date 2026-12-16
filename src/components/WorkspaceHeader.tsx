@@ -158,10 +158,8 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
 
   return (
     <>
-      {/* Translucent Frosted Glass Precision Header */}
       <header className="sticky top-0 z-40 border-b border-border/75 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/72">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
-          {/* Zone 1: Minimal Brand Wordmark */}
           <button
             type="button"
             onClick={() => onChangeScreen('home')}
@@ -173,7 +171,6 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
             </span>
           </button>
 
-          {/* Zone 2: Clean Single-Line Navigation */}
           <nav
             aria-label="Primary workspace navigation"
             className="hidden lg:flex items-center gap-7"
@@ -210,7 +207,6 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
             })}
           </nav>
 
-          {/* Zone 3: Upload Action + Monochrome Network Switch + Help + Theme */}
           <div className="flex items-center gap-2 shrink-0">
             <Button
               type="button"
@@ -308,10 +304,8 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
         </div>
       </header>
 
-      {/* Secondary Workspace Context Strip: hidden on Desktop Home for calm editorial framing */}
       <div className={cn('border-b border-border/75 bg-muted/40', isHome && 'lg:hidden')}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2.5">
-          {/* Tablet & Mobile Page Links (visible below lg) */}
           <nav
             aria-label="Mobile workspace navigation"
             className={cn(
@@ -342,7 +336,6 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
             })}
           </nav>
 
-          {/* Workspace Context Bar (only on non-Home screens) */}
           {!isHome && (
             <>
               <div className="flex items-center gap-2.5 min-w-0 max-w-full">

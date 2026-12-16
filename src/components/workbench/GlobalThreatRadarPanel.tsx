@@ -268,7 +268,6 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
 
   return (
     <div className="space-y-4">
-      {/* Feed Controller + Tech Stack Profile Bar */}
       <div className="rounded-lg border border-border bg-card p-4 space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
@@ -357,7 +356,6 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
           </div>
         </div>
 
-        {/* Tech Stack Profiles */}
         <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-border">
           <span className="text-xs font-medium text-muted-foreground mr-1">Tech Stack:</span>
           {profiles.map((p) => {
@@ -405,7 +403,6 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
         </div>
       </div>
 
-      {/* Radar Live Search & Filter Row */}
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
           <form
@@ -511,7 +508,6 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
           </Button>
         </div>
 
-        {/* Quick Framework Lookup Chips */}
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-muted-foreground">Quick Live Lookup:</span>
@@ -540,7 +536,6 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
           )}
         </div>
 
-        {/* Live Search Results Banner */}
         {liveSearchResult && (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 dark:border-blue-500/35 bg-blue-50/70 dark:bg-blue-950/25 px-3 py-2 text-xs text-blue-900 dark:text-blue-200">
             <span>{liveSearchResult.summary}</span>
@@ -561,7 +556,6 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
         )}
       </div>
 
-      {/* Radar Table */}
       <div className="rounded-lg border border-border bg-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[860px] text-left border-collapse">
@@ -751,7 +745,6 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
         />
       </div>
 
-      {/* Save Custom Tech Stack Profile Dialog */}
       <Dialog open={profileDialogOpen} onOpenChange={setProfileDialogOpen}>
         <DialogContent>
           <DialogHeader>

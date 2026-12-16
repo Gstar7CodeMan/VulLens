@@ -49,12 +49,6 @@ import type {
 } from '@/src/types/vulnlens';
 
 export type ActiveScreen = 'home' | 'repo' | 'radar' | 'advisor' | 'fixes' | 'settings';
-export type WorkbenchSubView = 'repo' | 'radar' | 'advisor';
-
-export interface SubViewRequest {
-  readonly view: WorkbenchSubView;
-  readonly seq: number;
-}
 
 export interface BannerMessage {
   readonly tone: 'info' | 'warning' | 'success';
@@ -63,11 +57,6 @@ export interface BannerMessage {
 
 export function useVulnLensWorkspace() {
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
-  const [subViewRequest, setSubViewRequest] = useState<SubViewRequest | undefined>(undefined);
-  const requestSubView = useCallback((view: WorkbenchSubView) => {
-    setSubViewRequest((prev) => ({ view, seq: (prev?.seq ?? 0) + 1 }));
-    setActiveScreen(view);
-  }, []);
   const [userRole, setUserRole] = useState<UserRole>('dev');
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const [alertCvssThreshold, setAlertCvssThreshold] = useState<number>(8.0);
@@ -421,9 +410,6 @@ export function useVulnLensWorkspace() {
         setFindings(saved.findings || []);
         setTriageNotes(saved.triageNotes || {});
         setCustomKevCatalog(saved.customKevCatalog || null);
-        if ((saved.findings || []).length > 0) {
-          requestSubView('repo');
-        }
       }
 
       setHydrated(true);
@@ -596,8 +582,6 @@ export function useVulnLensWorkspace() {
         const res = parseSingleDocument(sf.filename, sf.content, sf.fileType);
         if (res.ok) sampleDocs.push(res.value.doc);
       }
-      // Switch immediately to the dedicated Repo Queue page before async live enrichment
-      requestSubView('repo');
       setActiveScreen('repo');
       setBannerMessage({
         tone: 'success',
@@ -613,7 +597,7 @@ export function useVulnLensWorkspace() {
             : 'Unable to load sample enterprise repository.',
       });
     }
-  }, [customKevCatalog, networkMode, rebuildFromDocuments, requestSubView]);
+  }, [customKevCatalog, networkMode, rebuildFromDocuments]);
 
   const handleChangeNetworkMode = useCallback(
     async (nextMode: NetworkMode) => {
@@ -712,7 +696,6 @@ export function useVulnLensWorkspace() {
       setFindings(parsed.findings || []);
       setTriageNotes(parsed.triageNotes || {});
       setCustomKevCatalog(parsed.customKevCatalog || null);
-      requestSubView('repo');
       setActiveScreen('repo');
       setBannerMessage({
         tone: 'success',
@@ -724,7 +707,7 @@ export function useVulnLensWorkspace() {
         text: err instanceof Error ? err.message : 'Failed to import workspace JSON.',
       });
     }
-  }, [requestSubView]);
+  }, []);
 
   const handleConfirmWipe = useCallback(async () => {
     await wipeAllLocalStorage();
@@ -797,8 +780,6 @@ export function useVulnLensWorkspace() {
   return {
     activeScreen,
     setActiveScreen,
-    subViewRequest,
-    requestSubView,
     userRole,
     setUserRole,
     themeMode,

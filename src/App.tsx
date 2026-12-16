@@ -21,7 +21,6 @@ import { cn } from '@/src/lib/utils';
 import { SECURE_CODING_RULES } from '@/src/rules';
 import type { CorrelatedFinding, RadarVulnerability } from '@/src/types/vulnlens';
 
-// Code-split dedicated pages and heavy drawers
 const ThreatRadarPage = lazy(() =>
   import('@/src/components/ThreatRadarPage').then((m) => ({ default: m.ThreatRadarPage }))
 );

@@ -167,7 +167,6 @@ export function RoleWorkbenchView({
     };
   }, [exportMenuOpen]);
 
-  // Repo filters
   const [repoSearch, setRepoSearch] = useState('');
   const [severityFilter, setSeverityFilter] = useState('ALL');
   const [lifecycleFilter, setLifecycleFilter] = useState('ALL');
@@ -739,7 +738,6 @@ export function RoleWorkbenchView({
 
   return (
     <div className="space-y-5">
-      {/* Role Header + Focused Actions */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
@@ -839,7 +837,6 @@ export function RoleWorkbenchView({
             <span>{isExportingPdf ? 'Generating PDF...' : 'Executive PDF'}</span>
           </Button>
 
-          {/* Consolidated Export Menu */}
           <div className="relative" ref={exportMenuRef}>
             <Button
               type="button"
@@ -989,7 +986,6 @@ export function RoleWorkbenchView({
         </div>
       </div>
 
-      {/* 4 Role-Tailored KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
         {roleCards.map((card) => (
           <button
@@ -1031,7 +1027,6 @@ export function RoleWorkbenchView({
         ))}
       </div>
 
-      {/* Engineering Manager Executive Pivot Matrix */}
       {userRole === 'manager' && (
         <ManagerMetricsPanel
           findings={findings}
@@ -1043,7 +1038,6 @@ export function RoleWorkbenchView({
         />
       )}
 
-      {/* High-Severity Threshold Summary Bar (shown when repo findings exist) */}
       {findings.length > 0 && (
         <AlertSummaryBar
           findings={findings}
@@ -1086,7 +1080,6 @@ export function RoleWorkbenchView({
         </div>
       )}
 
-      {/* Correlated Repo & ServiceNow VIT Findings Table */}
       <RepoFindingsTable
         userRole={userRole}
         findings={findings}

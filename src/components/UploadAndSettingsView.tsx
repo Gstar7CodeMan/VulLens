@@ -274,10 +274,8 @@ export function UploadAndSettingsView({
           </TabsList>
         </div>
 
-        {/* ================= TAB 1: UPLOAD & PASTE ================= */}
         <TabsContent value="upload" className="space-y-5">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Drag & Drop File Zone */}
             <div className="lg:col-span-6 rounded-lg border border-border bg-card p-5 space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-foreground">Upload Local Files</h2>
@@ -336,7 +334,6 @@ export function UploadAndSettingsView({
               </div>
             </div>
 
-            {/* Raw Text Paste */}
             <div className="lg:col-span-6 rounded-lg border border-border bg-card p-5 space-y-3.5">
               <div className="flex items-center gap-2">
                 <ClipboardPaste className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -399,7 +396,6 @@ export function UploadAndSettingsView({
             </div>
           </div>
 
-          {/* Loaded Source Files Table */}
           <div className="rounded-lg border border-border bg-card overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/40">
               <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
@@ -455,7 +451,6 @@ export function UploadAndSettingsView({
           </div>
         </TabsContent>
 
-        {/* ================= TAB 2: PARSED INVENTORY ================= */}
         <TabsContent value="inventory" className="space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <div className="rounded-lg border border-border bg-card p-4">
@@ -596,9 +591,7 @@ export function UploadAndSettingsView({
           </div>
         </TabsContent>
 
-        {/* ================= TAB 3: PRIVACY & AIR-GAP AUDIT ================= */}
         <TabsContent value="privacy" className="space-y-5">
-          {/* Parser Runtime & GitHub Actions CI/CD Banner */}
           {(() => {
             const engine = getActiveEngineInfo();
             return (
@@ -618,7 +611,6 @@ export function UploadAndSettingsView({
           })()}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Air-Gap Enforcement Card */}
             <div className="rounded-lg border border-border bg-card p-5 space-y-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
@@ -691,7 +683,6 @@ export function UploadAndSettingsView({
               )}
             </div>
 
-            {/* IndexedDB Storage & Offline CISA KEV Card */}
             <div className="rounded-lg border border-border bg-card p-5 space-y-4">
               <div className="flex items-center gap-2">
                 <Database className="h-4 w-4 text-blue-600 dark:text-blue-400" />
@@ -810,7 +801,6 @@ export function UploadAndSettingsView({
             </div>
           </div>
 
-          {/* Fetch-Layer Network & Cache Audit Log */}
           <div className="rounded-lg border border-border bg-card overflow-hidden">
             <div className="flex items-center justify-between px-4 py-3 border-b border-border bg-muted/40">
               <span className="text-xs font-semibold text-foreground">

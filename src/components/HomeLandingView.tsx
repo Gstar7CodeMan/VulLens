@@ -139,7 +139,6 @@ export const HomeLandingView = React.memo(function HomeLandingView({
 
   return (
     <div className="max-w-5xl mx-auto pt-6 sm:pt-10 pb-10 space-y-16">
-      {/* 1. Flagship Hero — Apple / Tesla Typographic Clarity */}
       <section className="space-y-6">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tracking-[-0.005em]">
           <span className="font-semibold text-foreground">VulnLens</span>
@@ -206,7 +205,6 @@ export const HomeLandingView = React.memo(function HomeLandingView({
           </button>
         </div>
 
-        {/* Spec-Sheet Telemetry Strip (Real Live Workspace Metrics Only) */}
         <div className="pt-6">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 sm:gap-0 border-y border-border/80 py-6">
             <div className="sm:pr-8">
@@ -242,7 +240,6 @@ export const HomeLandingView = React.memo(function HomeLandingView({
         </div>
       </section>
 
-      {/* 2. Role Profiles — Clean Monochrome Precision Grid */}
       <section aria-labelledby="profiles-heading" className="space-y-5">
         <div className="space-y-1">
           <h2
@@ -304,7 +301,6 @@ export const HomeLandingView = React.memo(function HomeLandingView({
         </div>
       </section>
 
-      {/* 3. Architectural Comparison & Live / Air-Gap Overview */}
       <section className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1">
@@ -453,7 +449,6 @@ export const HomeLandingView = React.memo(function HomeLandingView({
         )}
       </section>
 
-      {/* 4. Quiet Minimal Footer with Route Mirror & Verification Shortcut */}
       <footer className="pt-8 border-t border-border/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-muted-foreground">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <span className="font-semibold text-foreground tracking-[-0.01em]">VulnLens</span>
