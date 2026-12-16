@@ -1,0 +1,63 @@
+version: 2
+updates:
+  # Frontend TypeScript / Vite dependencies
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 5
+    labels:
+      - "dependencies"
+      - "security"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      radix-ui:
+        patterns:
+          - "@radix-ui/*"
+      fonts-and-icons:
+        patterns:
+          - "@fontsource/*"
+          - "lucide-react"
+      build-and-types:
+        dependency-type: "development"
+        patterns:
+          - "@types/*"
+          - "@tailwindcss/*"
+          - "@vitejs/*"
+          - "tailwindcss"
+          - "typescript"
+          - "vite"
+
+  # Optional Rust / WebAssembly parser engine
+  - package-ecosystem: "cargo"
+    directory: "/rust-engine"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "rust-wasm"
+    commit-message:
+      prefix: "chore(cargo)"
+
+  # GitHub Actions workflow dependencies
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 3
+    labels:
+      - "dependencies"
+      - "ci"
+    commit-message:
+      prefix: "chore(ci)"

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a Security Vulnerability (Private)
+    url: https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability
+    about: Please use the repository Security tab -> Report a vulnerability instead of opening a public issue.
+  - name: Security Policy
+    url: ../../blob/main/SECURITY.md
+    about: Read our vulnerability disclosure process, scope, and response SLAs.

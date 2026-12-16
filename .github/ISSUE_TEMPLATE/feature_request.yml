@@ -1,0 +1,37 @@
+name: Feature Request / New Rule or Parser
+description: Propose a new manifest parser, OWASP secure coding rule, scanner adapter, or UX improvement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Contribution Area
+      options:
+        - Manifest / Lockfile Parser (Go, Rust, Terraform, Helm, etc.)
+        - Scanner / Ticket Export Adapter (Trivy, Wiz, Qualys, Jira, etc.)
+        - OWASP Secure Coding Playbook (src/rules/*.json)
+        - Threat Radar / Cloud & IaC Intelligence
+        - UI / Role Workflow Enhancement
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What real-world workflow gap does this solve for developers, AppSec, or engineering leaders?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision this working while staying 100% browser-local and zero-backend.
+    validations:
+      required: true
+  - type: checkboxes
+    id: contribution
+    attributes:
+      label: Willing to Contribute?
+      options:
+        - label: I would like to submit a Pull Request for this feature
