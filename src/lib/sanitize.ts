@@ -12,7 +12,7 @@ import type {
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 const ALLOWED_ROLES = new Set<UserRole>(['dev', 'architect', 'po', 'manager', 'seceng']);
 const ALLOWED_THEMES = new Set<ThemeMode>(['light', 'dark']);
-const ALLOWED_SOURCES = new Set<IntelligenceSource>(['UNIFIED', 'OSV', 'NVD', 'CISA_KEV']);
+const ALLOWED_SOURCES = new Set<IntelligenceSource>(['UNIFIED', 'GHSA', 'OSV', 'NVD', 'CISA_KEV']);
 const ALLOWED_INTERVALS = new Set<RefreshIntervalMinutes>([0, 5, 15, 30]);
 
 export const MAX_LOCAL_FILE_BYTES = 15 * 1024 * 1024; // 15 MB per file

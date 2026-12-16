@@ -10,6 +10,8 @@ const KEYWORDS = new Set([
   'if', 'else', 'for', 'of', 'new', 'throw', 'typeof', 'public', 'private', 'static', 'final',
   'class', 'void', 'throws', 'def', 'with', 'try', 'except', 'raise', 'FROM', 'WORKDIR', 'COPY',
   'RUN', 'USER', 'EXPOSE', 'CMD', 'ENTRYPOINT', 'ARG', 'AS', 'ENV',
+  'resource', 'variable', 'provider', 'data', 'module', 'locals', 'output', 'path',
+  'capabilities', 'apiVersion', 'kind', 'metadata', 'spec', 'securityContext', 'true', 'false',
 ]);
 
 function renderHighlightedLine(line: string, lang: HighlightLang): React.ReactNode {
@@ -224,7 +226,7 @@ export function SideBySideCodeDiff({
 }: {
   vulnerableCode: string;
   remediatedCode: string;
-  language: 'java-spring' | 'typescript-node' | 'python-api' | 'dockerfile';
+  language: 'java-spring' | 'typescript-node' | 'python-api' | 'dockerfile' | 'cloud-iac';
   compact?: boolean;
 }) {
   const hlLang: HighlightLang =

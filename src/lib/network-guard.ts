@@ -112,10 +112,26 @@ function validateAllowedExternalEndpoint(url: string, method: string): HostValid
     parsedUrl.hostname === 'services.nvd.nist.gov' &&
     parsedUrl.pathname.startsWith('/rest/json/cves/2.0');
   const isCisaKev =
-    parsedUrl.hostname === 'www.cisa.gov' &&
-    parsedUrl.pathname.startsWith('/sites/default/files/feeds/');
+    (parsedUrl.hostname === 'www.cisa.gov' &&
+      parsedUrl.pathname.startsWith('/sites/default/files/feeds/')) ||
+    (parsedUrl.hostname === 'raw.githubusercontent.com' &&
+      parsedUrl.pathname.startsWith('/cisagov/kev-data/'));
+  const isGhsaApi =
+    parsedUrl.hostname === 'api.github.com' &&
+    parsedUrl.pathname.startsWith('/advisories');
+  const isEpssApi =
+    parsedUrl.hostname === 'api.first.org' &&
+    parsedUrl.pathname.startsWith('/data/v1/epss');
 
-  if (!isOsvApi && !isDepsDev && !isOsvGcs && !isNvdApi && !isCisaKev) {
+  if (
+    !isOsvApi &&
+    !isDepsDev &&
+    !isOsvGcs &&
+    !isNvdApi &&
+    !isCisaKev &&
+    !isGhsaApi &&
+    !isEpssApi
+  ) {
     return { allowed: false, isOsvApi: false, summary: '' };
   }
 
@@ -128,8 +144,12 @@ function validateAllowedExternalEndpoint(url: string, method: string): HostValid
     : isOsvGcs
     ? 'OSV public GCS change-log / advisory JSON feed'
     : isNvdApi
-    ? 'NIST NVD 2.0 public CVE feed'
-    : 'CISA KEV public JSON catalog';
+    ? 'NIST NVD 2.0 live CVE feed'
+    : isGhsaApi
+    ? 'GitHub Advisory Database (GHSA) real-time public advisory feed'
+    : isEpssApi
+    ? 'FIRST.org EPSS live exploit probability lookup'
+    : 'CISA KEV official public JSON catalog';
 
   return { allowed: true, isOsvApi, summary };
 }
@@ -177,7 +197,12 @@ export async function guardedFetch(
   }
 
   const nativeFetch =
-    originalFetch || (typeof window !== 'undefined' ? window.fetch.bind(window) : null);
+    originalFetch ||
+    (typeof window !== 'undefined'
+      ? window.fetch.bind(window)
+      : typeof globalThis.fetch === 'function'
+      ? globalThis.fetch.bind(globalThis)
+      : null);
   if (!nativeFetch) {
     throw new Error('Original fetch unavailable');
   }
@@ -188,7 +213,7 @@ export async function guardedFetch(
 
   // Enforce no-credentials, no-referrer, and request timeout on all outbound intelligence fetches
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), DEFAULT_EXTERNAL_TIMEOUT_MS);
+  const timeoutId = globalThis.setTimeout(() => controller.abort(), DEFAULT_EXTERNAL_TIMEOUT_MS);
   try {
     return await nativeFetch(input, {
       ...init,
@@ -197,7 +222,7 @@ export async function guardedFetch(
       signal: init?.signal || controller.signal,
     });
   } finally {
-    window.clearTimeout(timeoutId);
+    globalThis.clearTimeout(timeoutId);
   }
 }
 

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.1.0",
   "ecosystem": "PyPI",
   "language": "python-api",
   "rules": [
@@ -26,6 +26,13 @@
         "filename": "requirements.txt",
         "before": "PyYAML==5.3.1",
         "after": "PyYAML>=6.0.2"
+      },
+      "securityVerification": {
+        "toolLabel": "Burp Repeater / Local Staging Test",
+        "attackerVector": "Sends YAML payloads containing !!python/object tags to trigger arbitrary callable execution during parsing.",
+        "safeVerificationTest": "POST /api/v1/pipelines/import HTTP/1.1\nHost: localhost:8000\nContent-Type: text/plain\n\nname: !!python/tuple [\"canary\"]\nstages: [\"build\"]",
+        "expectedHardenedResult": "HTTP 400 Bad Request (\"Invalid pipeline YAML\") — SafeLoader immediately rejects any !!python/* constructor tag.",
+        "defensePrinciple": "Always use yaml.safe_load() and validate the resulting data structure with a strict Pydantic model."
       }
     },
     {
@@ -51,6 +58,13 @@
         "filename": "requirements.txt",
         "before": "jinja2==3.1.3",
         "after": "jinja2>=3.1.4"
+      },
+      "securityVerification": {
+        "toolLabel": "Burp Repeater / Template Escaping Check",
+        "attackerVector": "Injects arithmetic expressions ({{7*7}}) or HTML tags into user-controlled display names to test for template evaluation or unescaped HTML.",
+        "safeVerificationTest": "POST /api/v1/alerts/preview HTTP/1.1\nHost: localhost:5000\nContent-Type: application/json\n\n{\"user_name\":\"{{7*7}} <b>test</b>\",\"summary\":\"canary\"}",
+        "expectedHardenedResult": "Response renders literal \"{{7*7}} &lt;b&gt;test&lt;/b&gt;\" — never evaluates to \"49\" and never outputs unescaped HTML tags.",
+        "defensePrinciple": "Keep templates static on disk, pass untrusted data strictly as context variables, and enable HTML/XML autoescape."
       }
     },
     {
@@ -75,6 +89,13 @@
         "filename": "requirements.txt",
         "before": "urllib3==2.0.7\ncryptography==41.0.7",
         "after": "urllib3>=2.2.2\ncryptography>=42.0.4"
+      },
+      "securityVerification": {
+        "toolLabel": "Local Staging / Redirect & Host Guard Test",
+        "attackerVector": "Points outbound fetchers to a non-allowlisted host or an HTTP 302 redirect target to steal Proxy-Authorization headers or pivot internally.",
+        "safeVerificationTest": "POST /api/v1/feeds/sync HTTP/1.1\nHost: localhost:8000\nContent-Type: application/json\n\n{\"url\":\"http://untrusted.example.invalid/feed.json\"}",
+        "expectedHardenedResult": "Raises ValueError / returns HTTP 400 before any socket opens; HTTP 302 responses are never automatically followed.",
+        "defensePrinciple": "Allowlist exact HTTPS hostnames, disable automatic redirects on external fetches, and upgrade urllib3 >= 2.2.2."
       }
     }
   ]

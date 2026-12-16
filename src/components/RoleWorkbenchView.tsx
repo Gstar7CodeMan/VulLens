@@ -21,19 +21,11 @@ import {
 import { Button } from '@/src/components/ui/button';
 import { AlertSummaryBar } from '@/src/components/workbench/AlertSummaryBar';
 import {
-  ALL_ECOSYSTEMS,
-  GlobalThreatRadarPanel,
-} from '@/src/components/workbench/GlobalThreatRadarPanel';
-import {
-  type AdvisorLookupRequest,
-  LibraryVersionAdvisorPanel,
-} from '@/src/components/workbench/LibraryVersionAdvisorPanel';
-import {
   ManagerMetricsPanel,
   type ManagerPivotFilter,
 } from '@/src/components/workbench/ManagerMetricsPanel';
 import { RepoFindingsTable } from '@/src/components/workbench/RepoFindingsTable';
-import type { SubViewRequest } from '@/src/hooks/useVulnLensWorkspace';
+import type { ActiveScreen } from '@/src/hooks/useVulnLensWorkspace';
 import {
   buildExecutiveSecurityReport,
   exportExecutiveReportJson,
@@ -46,9 +38,8 @@ import {
   exportCycloneDxSbomVex,
   exportFindingsToCsv,
   exportFindingsToSarif,
-  exportRadarToCsv,
 } from '@/src/lib/exporters';
-import type { LiveGlobalSearchResult, SourceFetchStatus } from '@/src/lib/threat-radar';
+import type { SourceFetchStatus } from '@/src/lib/threat-radar';
 import { cn } from '@/src/lib/utils';
 import type {
   CorrelatedFinding,
@@ -56,7 +47,6 @@ import type {
   NetworkMode,
   ParsedPackage,
   RadarVulnerability,
-  RefreshIntervalMinutes,
   ServiceNowVitRecord,
   TechStackProfile,
   TriageNote,
@@ -74,36 +64,19 @@ interface RoleWorkbenchViewProps {
   readonly radarItems: RadarVulnerability[];
   readonly intelligenceSource: IntelligenceSource;
   readonly networkMode: NetworkMode;
-  readonly refreshIntervalMinutes: RefreshIntervalMinutes;
-  readonly countdownSeconds: number;
   readonly profiles: TechStackProfile[];
   readonly activeProfileId: string;
-  readonly isRadarSyncing: boolean;
   readonly radarLastSyncedAt: string | null;
   readonly radarStatuses: SourceFetchStatus[];
-  readonly liveSearchResult: LiveGlobalSearchResult | null;
-  readonly isLiveSearching: boolean;
-  readonly subViewRequest?: SubViewRequest;
-  readonly advisorLookupRequest?: AdvisorLookupRequest | null;
   readonly alertCvssThreshold: number;
   readonly browserNotificationsEnabled: boolean;
   readonly onChangeAlertCvssThreshold: (threshold: number) => void;
   readonly onToggleBrowserNotifications: () => void;
-  readonly onChangeIntelligenceSource: (source: IntelligenceSource) => void;
-  readonly onChangeRefreshInterval: (mins: RefreshIntervalMinutes) => void;
-  readonly onRefreshRadarNow: () => void;
-  readonly onRunLiveGlobalSearch: (
-    query: string,
-    ecosystem?: 'ALL' | RadarVulnerability['ecosystem']
-  ) => void;
-  readonly onClearLiveSearch: () => void;
-  readonly onSelectProfile: (id: string) => void;
-  readonly onCreateProfile: (profile: TechStackProfile) => void;
-  readonly onDeleteProfile: (id: string) => void;
   readonly onSelectDetail: (item: CorrelatedFinding | RadarVulnerability) => void;
   readonly onOpenComparatorRule: (ruleId: string) => void;
   readonly onLoadSampleSandbox: () => void;
   readonly onGoToUpload: () => void;
+  readonly onNavigateScreen: (screen: ActiveScreen) => void;
 }
 
 const ROLE_META: Readonly<
@@ -117,33 +90,33 @@ const ROLE_META: Readonly<
   >
 > = {
   dev: {
-    label: 'Developer Workbench',
+    label: 'Developer Repo Queue',
     subtitle:
       'Focused on exact package upgrades, build-drift rebuilds, and copy-ready secure code patches.',
     icon: Code2,
   },
   architect: {
-    label: 'Solutions Architect Workbench',
+    label: 'Architect Repo Queue',
     subtitle:
       'Focused on container base images, OWASP Top 10 / ASVS 4.0 posture, build drift, and stack risk.',
     icon: Layers,
   },
   po: {
-    label: 'Product Owner Workbench',
+    label: 'Product Owner Repo Queue',
     subtitle:
       'Focused on release blockers (Critical & CISA KEV), ServiceNow SLA due dates, and team ownership.',
     icon: Briefcase,
   },
   manager: {
-    label: 'Engineering Manager Workbench',
+    label: 'Engineering Manager Repo Queue',
     subtitle:
-      'Executive metrics, team SLA exposure, remediation effort mix, backlog aging, and board-ready security reporting.',
+      'Executive metrics, team SLA exposure, remediation effort mix, backlog aging, and board-ready reporting.',
     icon: BarChart3,
   },
   seceng: {
-    label: 'Security Engineer Workbench',
+    label: 'Security Engineer Repo Queue',
     subtitle:
-      'Full SOC & AppSec posture with CVSS/EPSS exploitability, CISA KEV directives, ServiceNow VITs, and live feeds.',
+      'Full SOC & AppSec posture with CVSS/EPSS exploitability, CISA KEV directives, and ServiceNow VITs.',
     icon: ShieldCheck,
   },
 };
@@ -159,43 +132,22 @@ export function RoleWorkbenchView({
   radarItems,
   intelligenceSource,
   networkMode,
-  refreshIntervalMinutes,
-  countdownSeconds,
   profiles,
   activeProfileId,
-  isRadarSyncing,
   radarLastSyncedAt,
   radarStatuses,
-  liveSearchResult,
-  isLiveSearching,
-  subViewRequest,
-  advisorLookupRequest,
   alertCvssThreshold,
   browserNotificationsEnabled,
   onChangeAlertCvssThreshold,
   onToggleBrowserNotifications,
-  onChangeIntelligenceSource,
-  onChangeRefreshInterval,
-  onRefreshRadarNow,
-  onRunLiveGlobalSearch,
-  onClearLiveSearch,
-  onSelectProfile,
-  onCreateProfile,
-  onDeleteProfile,
   onSelectDetail,
   onOpenComparatorRule,
   onLoadSampleSandbox,
   onGoToUpload,
+  onNavigateScreen,
 }: RoleWorkbenchViewProps) {
-  const [subView, setSubView] = useState<'repo' | 'radar' | 'advisor'>(
-    subViewRequest?.view || (findings.length > 0 ? 'repo' : 'radar')
-  );
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (subViewRequest) setSubView(subViewRequest.view);
-  }, [subViewRequest]);
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -230,12 +182,6 @@ export function RoleWorkbenchView({
   const [owaspFilter, setOwaspFilter] = useState('ALL');
   const [pivotFilter, setPivotFilter] = useState<ManagerPivotFilter | null>(null);
 
-  // Radar filters
-  const [radarSearch, setRadarSearch] = useState('');
-  const [radarSeverity, setRadarSeverity] = useState('ALL');
-  const [radarEcosystem, setRadarEcosystem] = useState('ALL');
-  const [radarKevOnly, setRadarKevOnly] = useState(false);
-
   const resetRepoFilters = useCallback(() => {
     setRepoSearch('');
     setSeverityFilter('ALL');
@@ -255,13 +201,13 @@ export function RoleWorkbenchView({
     resetRepoFilters();
   }, [userRole, resetRepoFilters]);
 
-  // Reset ecosystem sub-filter when switching Tech Stack Profiles so it never conflicts
-  useEffect(() => {
-    setRadarEcosystem('ALL');
-  }, [activeProfileId]);
-
   const roleMeta = ROLE_META[userRole];
   const RoleIcon = roleMeta.icon;
+
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.id === activeProfileId) || profiles[0],
+    [profiles, activeProfileId]
+  );
 
   const uniqueCis = useMemo(
     () => Array.from(new Set(vitRecords.map((v) => v.configurationItem).filter(Boolean))).sort(),
@@ -374,62 +320,6 @@ export function RoleWorkbenchView({
     repoSearch,
   ]);
 
-  const activeProfile = useMemo(
-    () => profiles.find((p) => p.id === activeProfileId) || profiles[0],
-    [profiles, activeProfileId]
-  );
-
-  const repoCveSet = useMemo(
-    () => new Set(findings.map((f) => f.cveId.toUpperCase())),
-    [findings]
-  );
-
-  const repoPackageSet = useMemo(() => {
-    const names = new Set<string>();
-    for (const p of packages) {
-      const lower = p.name.toLowerCase();
-      names.add(lower);
-      if (lower.includes(':')) {
-        const artifact = lower.split(':')[1];
-        if (artifact) names.add(artifact);
-      }
-    }
-    return names;
-  }, [packages]);
-
-  const filteredRadar = useMemo(() => {
-    const baseItems = liveSearchResult ? liveSearchResult.items : radarItems;
-    const q = liveSearchResult ? '' : radarSearch.trim().toLowerCase();
-    const allowedEco = new Set(activeProfile?.ecosystems || ALL_ECOSYSTEMS);
-    return baseItems.filter((item) => {
-      if (!liveSearchResult && activeProfile && !allowedEco.has(item.ecosystem)) return false;
-      if (radarEcosystem !== 'ALL' && item.ecosystem !== radarEcosystem) return false;
-      if (radarSeverity !== 'ALL' && item.severity !== radarSeverity) return false;
-      if (radarKevOnly && !item.kevEntry) return false;
-      if (!q) return true;
-      return [
-        item.cveId,
-        item.advisoryId,
-        item.packageName,
-        item.title,
-        item.ecosystem,
-        item.owaspCategory,
-        item.source,
-      ]
-        .join(' ')
-        .toLowerCase()
-        .includes(q);
-    });
-  }, [
-    liveSearchResult,
-    radarItems,
-    activeProfile,
-    radarEcosystem,
-    radarSeverity,
-    radarKevOnly,
-    radarSearch,
-  ]);
-
   const kpiStats = useMemo(() => {
     const scopedFindings = includeDevDeps
       ? findings
@@ -457,7 +347,10 @@ export function RoleWorkbenchView({
     ).length;
     const slaOnTrackPct =
       scopedFindings.length > 0
-        ? Math.max(0, Math.round(((scopedFindings.length - overdueCount) / scopedFindings.length) * 100))
+        ? Math.max(
+            0,
+            Math.round(((scopedFindings.length - overdueCount) / scopedFindings.length) * 100)
+          )
         : 100;
     const quickWinsCount = scopedFindings.filter(
       (f) => f.fixEffort === 'Quick Patch' || f.fixEffort === 'CI Rebuild'
@@ -484,7 +377,7 @@ export function RoleWorkbenchView({
       activeProfile,
       packages,
       findings: scopedFindings,
-      radarItems: filteredRadar,
+      radarItems,
       radarLastSyncedAt,
       radarStatuses,
       triageNotes,
@@ -504,7 +397,7 @@ export function RoleWorkbenchView({
       cleanPosturePct,
       nearestDueDate: dueDates[0] || 'None',
       owaspCategoryCount: uniqueOwasp.length,
-      radarTotal: filteredRadar.length,
+      radarTotal: radarItems.length,
       radarKevCount: radarItems.filter((r) => Boolean(r.kevEntry)).length,
       overdueCount,
       slaOnTrackPct,
@@ -523,7 +416,6 @@ export function RoleWorkbenchView({
     packages,
     uniqueOwasp.length,
     radarItems,
-    filteredRadar,
     triageNotes,
     userRole,
     networkMode,
@@ -543,24 +435,19 @@ export function RoleWorkbenchView({
           sub: 'Direct manifest & lockfile upgrades',
           tone: 'text-foreground',
           active:
-            subView === 'repo' &&
             lifecycleFilter === 'ALL' &&
             severityFilter === 'ALL' &&
             !kevOnly &&
             quickFilter === 'NONE',
-          onClick: () => {
-            setSubView('repo');
-            resetRepoFilters();
-          },
+          onClick: () => resetRepoFilters(),
         },
         {
           label: 'Predicted Early (Pre-VIT)',
           value: String(kpiStats.earlyCount),
           sub: 'Fix before ServiceNow ticket opens',
           tone: 'text-amber-700 dark:text-amber-400',
-          active: subView === 'repo' && lifecycleFilter === 'PREDICTED_EARLY',
+          active: lifecycleFilter === 'PREDICTED_EARLY',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setLifecycleFilter('PREDICTED_EARLY');
           },
@@ -570,9 +457,8 @@ export function RoleWorkbenchView({
           value: String(kpiStats.driftCount),
           sub: 'Patched in Git, stale in artifact',
           tone: 'text-violet-700 dark:text-violet-400',
-          active: subView === 'repo' && lifecycleFilter === 'BUILD_DRIFT',
+          active: lifecycleFilter === 'BUILD_DRIFT',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setLifecycleFilter('BUILD_DRIFT');
           },
@@ -582,9 +468,8 @@ export function RoleWorkbenchView({
           value: String(kpiStats.codeGuideCount),
           sub: 'Linked OWASP before/after diffs',
           tone: 'text-blue-700 dark:text-blue-400',
-          active: subView === 'repo' && quickFilter === 'CODE_GUIDES',
+          active: quickFilter === 'CODE_GUIDES',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setQuickFilter('CODE_GUIDES');
           },
@@ -598,9 +483,8 @@ export function RoleWorkbenchView({
           value: String(kpiStats.baseImageCount),
           sub: 'Dockerfile FROM & EOL runtime tags',
           tone: 'text-blue-700 dark:text-blue-400',
-          active: subView === 'repo' && lifecycleFilter === 'BASE_IMAGE_RISK',
+          active: lifecycleFilter === 'BASE_IMAGE_RISK',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setLifecycleFilter('BASE_IMAGE_RISK');
           },
@@ -610,35 +494,27 @@ export function RoleWorkbenchView({
           value: String(kpiStats.owaspCategoryCount),
           sub: 'Distinct architecture risk classes',
           tone: 'text-foreground',
-          active:
-            subView === 'repo' &&
-            lifecycleFilter === 'ALL' &&
-            quickFilter === 'NONE' &&
-            !kevOnly,
-          onClick: () => {
-            setSubView('repo');
-            resetRepoFilters();
-          },
+          active: lifecycleFilter === 'ALL' && quickFilter === 'NONE' && !kevOnly,
+          onClick: () => resetRepoFilters(),
         },
         {
           label: 'Build Drift Gaps',
           value: String(kpiStats.driftCount),
           sub: 'Git vs. deployed artifact mismatch',
           tone: 'text-violet-700 dark:text-violet-400',
-          active: subView === 'repo' && lifecycleFilter === 'BUILD_DRIFT',
+          active: lifecycleFilter === 'BUILD_DRIFT',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setLifecycleFilter('BUILD_DRIFT');
           },
         },
         {
-          label: 'Stack-Matched Radar Alerts',
+          label: 'Open Global Threat Radar',
           value: String(kpiStats.radarTotal),
-          sub: `Profile: ${activeProfile?.name || 'All'}`,
+          sub: `View live alerts · ${activeProfile?.name || 'All'}`,
           tone: 'text-amber-700 dark:text-amber-400',
-          active: subView === 'radar',
-          onClick: () => setSubView('radar'),
+          active: false,
+          onClick: () => onNavigateScreen('radar'),
         },
       ];
     }
@@ -649,9 +525,8 @@ export function RoleWorkbenchView({
           value: String(kpiStats.blockersCount),
           sub: 'Runtime items needing sprint priority',
           tone: 'text-rose-700 dark:text-rose-400',
-          active: subView === 'repo' && quickFilter === 'BLOCKERS',
+          active: quickFilter === 'BLOCKERS',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setQuickFilter('BLOCKERS');
           },
@@ -661,9 +536,8 @@ export function RoleWorkbenchView({
           value: String(kpiStats.activeVitCount),
           sub: 'Tracked compliance & SLA items',
           tone: 'text-amber-700 dark:text-amber-400',
-          active: subView === 'repo' && lifecycleFilter === 'ACTIVE_VIT',
+          active: lifecycleFilter === 'ACTIVE_VIT',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setLifecycleFilter('ACTIVE_VIT');
           },
@@ -673,9 +547,8 @@ export function RoleWorkbenchView({
           value: kpiStats.nearestDueDate,
           sub: 'Earliest remediation deadline',
           tone: 'text-foreground',
-          active: subView === 'repo' && quickFilter === 'HAS_DUE_DATE',
+          active: quickFilter === 'HAS_DUE_DATE',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setQuickFilter('HAS_DUE_DATE');
           },
@@ -686,15 +559,11 @@ export function RoleWorkbenchView({
           sub: 'Runtime dependencies without alerts',
           tone: 'text-emerald-700 dark:text-emerald-400',
           active:
-            subView === 'repo' &&
             lifecycleFilter === 'ALL' &&
             severityFilter === 'ALL' &&
             !kevOnly &&
             quickFilter === 'NONE',
-          onClick: () => {
-            setSubView('repo');
-            resetRepoFilters();
-          },
+          onClick: () => resetRepoFilters(),
         },
       ];
     }
@@ -711,15 +580,11 @@ export function RoleWorkbenchView({
               ? 'text-amber-700 dark:text-amber-400'
               : 'text-rose-700 dark:text-rose-400',
           active:
-            subView === 'repo' &&
             lifecycleFilter === 'ALL' &&
             severityFilter === 'ALL' &&
             !kevOnly &&
             quickFilter === 'NONE',
-          onClick: () => {
-            setSubView('repo');
-            resetRepoFilters();
-          },
+          onClick: () => resetRepoFilters(),
         },
         {
           label: 'SLA On-Track / Overdue',
@@ -729,9 +594,8 @@ export function RoleWorkbenchView({
             kpiStats.overdueCount > 0
               ? 'text-rose-700 dark:text-rose-400'
               : 'text-emerald-700 dark:text-emerald-400',
-          active: subView === 'repo' && quickFilter === 'OVERDUE',
+          active: quickFilter === 'OVERDUE',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setQuickFilter('OVERDUE');
           },
@@ -741,9 +605,8 @@ export function RoleWorkbenchView({
           value: String(kpiStats.quickWinsCount),
           sub: `Low-effort patches/rebuilds (${kpiStats.majorUpgradeCount} major)`,
           tone: 'text-blue-700 dark:text-blue-400',
-          active: subView === 'repo' && quickFilter === 'QUICK_WINS',
+          active: quickFilter === 'QUICK_WINS',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setQuickFilter('QUICK_WINS');
           },
@@ -753,9 +616,8 @@ export function RoleWorkbenchView({
           value: `${kpiStats.triageProgressPct}%`,
           sub: `${kpiStats.triagedCount} of ${kpiStats.totalFindings} assigned or resolved`,
           tone: 'text-foreground',
-          active: subView === 'repo' && quickFilter === 'BLOCKERS',
+          active: quickFilter === 'BLOCKERS',
           onClick: () => {
-            setSubView('repo');
             resetRepoFilters();
             setQuickFilter('BLOCKERS');
           },
@@ -766,19 +628,18 @@ export function RoleWorkbenchView({
       {
         label: 'Live Radar Alerts',
         value: String(kpiStats.radarTotal),
-        sub: `${kpiStats.radarKevCount} CISA KEV in global feed`,
+        sub: `${kpiStats.radarKevCount} CISA KEV · Open Threat Radar`,
         tone: 'text-blue-700 dark:text-blue-400',
-        active: subView === 'radar',
-        onClick: () => setSubView('radar'),
+        active: false,
+        onClick: () => onNavigateScreen('radar'),
       },
       {
         label: 'Repo CISA KEV Exploits',
         value: String(kpiStats.kevCount),
         sub: 'Active exploitation in codebase',
         tone: 'text-rose-700 dark:text-rose-400',
-        active: subView === 'repo' && kevOnly,
+        active: kevOnly,
         onClick: () => {
-          setSubView('repo');
           resetRepoFilters();
           setKevOnly(true);
         },
@@ -788,9 +649,8 @@ export function RoleWorkbenchView({
         value: String(kpiStats.earlyCount),
         sub: 'Zero-day & OSV pre-scanner hits',
         tone: 'text-amber-700 dark:text-amber-400',
-        active: subView === 'repo' && lifecycleFilter === 'PREDICTED_EARLY',
+        active: lifecycleFilter === 'PREDICTED_EARLY',
         onClick: () => {
-          setSubView('repo');
           resetRepoFilters();
           setLifecycleFilter('PREDICTED_EARLY');
         },
@@ -800,9 +660,8 @@ export function RoleWorkbenchView({
         value: `${kpiStats.activeVitCount} / ${kpiStats.driftCount}`,
         sub: 'ServiceNow vs. artifact reconciliation',
         tone: 'text-violet-700 dark:text-violet-400',
-        active: subView === 'repo' && quickFilter === 'VIT_OR_DRIFT',
+        active: quickFilter === 'VIT_OR_DRIFT',
         onClick: () => {
-          setSubView('repo');
           resetRepoFilters();
           setQuickFilter('VIT_OR_DRIFT');
         },
@@ -812,12 +671,12 @@ export function RoleWorkbenchView({
     userRole,
     kpiStats,
     activeProfile?.name,
-    subView,
     lifecycleFilter,
     severityFilter,
     kevOnly,
     quickFilter,
     resetRepoFilters,
+    onNavigateScreen,
   ]);
 
   const [isExportingPdf, setIsExportingPdf] = useState(false);
@@ -832,7 +691,7 @@ export function RoleWorkbenchView({
       activeProfile,
       packages,
       findings: filteredFindings.length > 0 ? filteredFindings : findings,
-      radarItems: filteredRadar,
+      radarItems,
       radarLastSyncedAt,
       radarStatuses,
       triageNotes,
@@ -846,7 +705,7 @@ export function RoleWorkbenchView({
       packages,
       filteredFindings,
       findings,
-      filteredRadar,
+      radarItems,
       radarLastSyncedAt,
       radarStatuses,
       triageNotes,
@@ -878,33 +737,33 @@ export function RoleWorkbenchView({
     owaspFilter !== 'ALL' ||
     pivotFilter !== null;
 
-  const handleLoadSampleAndFocusRepo = useCallback(() => {
-    setSubView('repo');
-    onLoadSampleSandbox();
-  }, [onLoadSampleSandbox]);
-
   return (
     <div className="space-y-5">
-      {/* Role Header + Action Row */}
+      {/* Role Header + Focused Actions */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2">
-            <RoleIcon className="h-4 w-4 text-blue-600 dark:text-blue-400 shrink-0" />
-            <h1 className="text-xl font-semibold tracking-tight text-foreground text-balance">
+            <RoleIcon className="h-5 w-5 text-primary shrink-0" />
+            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground text-balance">
               {roleMeta.label}
             </h1>
+            {isScanning && (
+              <span
+                role="status"
+                aria-live="polite"
+                className="inline-flex items-center gap-1.5 text-xs text-blue-700 dark:text-blue-400 ml-2"
+              >
+                <RefreshCw className="h-3 w-3 animate-spin" />
+                <span>{scanStatusText || 'Scanning...'}</span>
+              </span>
+            )}
           </div>
           <p className="text-xs text-muted-foreground">{roleMeta.subtitle}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           {findings.length === 0 && (
-            <Button
-              type="button"
-              size="sm"
-              disabled={isScanning}
-              onClick={handleLoadSampleAndFocusRepo}
-            >
+            <Button type="button" size="sm" disabled={isScanning} onClick={onLoadSampleSandbox}>
               {isScanning ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
@@ -913,6 +772,57 @@ export function RoleWorkbenchView({
               <span>{isScanning ? 'Loading Sample Repo...' : 'Load Sample Enterprise Repo'}</span>
             </Button>
           )}
+          {findings.length > 0 && userRole === 'dev' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onNavigateScreen('advisor')}
+            >
+              <Package className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+              <span>Library Advisor</span>
+            </Button>
+          )}
+          {findings.length > 0 && userRole === 'seceng' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onNavigateScreen('radar')}
+            >
+              <Radar className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+              <span>Threat Radar</span>
+            </Button>
+          )}
+          {findings.length > 0 && userRole === 'po' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                resetRepoFilters();
+                setQuickFilter('BLOCKERS');
+              }}
+            >
+              <Briefcase className="h-3.5 w-3.5 text-rose-600 dark:text-rose-400" />
+              <span>Focus Release Blockers</span>
+            </Button>
+          )}
+          {findings.length > 0 && userRole === 'architect' && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                resetRepoFilters();
+                setLifecycleFilter('BASE_IMAGE_RISK');
+              }}
+            >
+              <Layers className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
+              <span>Base Image Risks</span>
+            </Button>
+          )}
+
           <Button
             type="button"
             variant={findings.length > 0 ? 'default' : 'outline'}
@@ -929,7 +839,7 @@ export function RoleWorkbenchView({
             <span>{isExportingPdf ? 'Generating PDF...' : 'Executive PDF'}</span>
           </Button>
 
-          {/* Consolidated Export Center Menu */}
+          {/* Consolidated Export Menu */}
           <div className="relative" ref={exportMenuRef}>
             <Button
               type="button"
@@ -940,7 +850,7 @@ export function RoleWorkbenchView({
               onClick={() => setExportMenuOpen((prev) => !prev)}
             >
               <Download className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              <span>Export Formats</span>
+              <span>Export</span>
               <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
             </Button>
 
@@ -1004,7 +914,9 @@ export function RoleWorkbenchView({
                 >
                   <FileCode2 className="h-3.5 w-3.5 mt-0.5 text-violet-600 dark:text-violet-400 shrink-0" />
                   <div>
-                    <div className="font-medium text-foreground">GitHub / ADO SARIF 2.1.0 (.sarif)</div>
+                    <div className="font-medium text-foreground">
+                      GitHub / ADO SARIF 2.1.0 (.sarif)
+                    </div>
                     <div className="text-[11px] text-muted-foreground">
                       Direct upload to GitHub Code Scanning &amp; ADO
                     </div>
@@ -1022,7 +934,9 @@ export function RoleWorkbenchView({
                 >
                   <Package className="h-3.5 w-3.5 mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   <div>
-                    <div className="font-medium text-foreground">CycloneDX 1.5 SBOM + VEX (.cdx.json)</div>
+                    <div className="font-medium text-foreground">
+                      CycloneDX 1.5 SBOM + VEX (.cdx.json)
+                    </div>
                     <div className="text-[11px] text-muted-foreground">
                       JFrog Xray &amp; OWASP Dependency-Track format
                     </div>
@@ -1069,33 +983,6 @@ export function RoleWorkbenchView({
                     </div>
                   </div>
                 </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  disabled={filteredRadar.length === 0}
-                  onClick={() => {
-                    setExportMenuOpen(false);
-                    exportRadarToCsv(
-                      filteredRadar,
-                      repoCveSet,
-                      repoPackageSet,
-                      liveSearchResult ? `live-search-${liveSearchResult.query}` : 'global-radar'
-                    );
-                  }}
-                  className="w-full px-3 py-2 text-left text-xs hover:bg-muted/60 flex items-start gap-2.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <Radar className="h-3.5 w-3.5 mt-0.5 text-amber-600 dark:text-amber-400 shrink-0" />
-                  <div>
-                    <div className="font-medium text-foreground">
-                      {liveSearchResult
-                        ? `Live Search "${liveSearchResult.query}" (.csv)`
-                        : 'Global Threat Radar (.csv)'}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground">
-                      Active live feed with repo-impact flags ({filteredRadar.length} rows)
-                    </div>
-                  </div>
-                </button>
               </div>
             )}
           </div>
@@ -1111,14 +998,22 @@ export function RoleWorkbenchView({
             aria-pressed={card.active}
             onClick={card.onClick}
             className={cn(
-              'min-w-0 text-left rounded-lg border bg-card p-4 transition-colors hover:border-blue-400/60 dark:hover:border-blue-500/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'min-w-0 text-left rounded-xl border bg-card px-4 py-4 transition-all duration-150 hover:border-foreground/25 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               card.active
-                ? 'border-blue-500/70 dark:border-blue-400/70 ring-1 ring-blue-500/15'
+                ? 'border-foreground/45 bg-card ring-1 ring-foreground/15'
                 : 'border-border'
             )}
           >
-            <div className="text-xs font-medium text-muted-foreground truncate" title={card.label}>
-              {card.label}
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="text-[11px] font-medium text-muted-foreground truncate"
+                title={card.label}
+              >
+                {card.label}
+              </span>
+              {card.active && (
+                <span className="h-1.5 w-1.5 rounded-full bg-blue-600 dark:bg-blue-400 shrink-0" />
+              )}
             </div>
             <div
               className={cn(
@@ -1136,231 +1031,106 @@ export function RoleWorkbenchView({
         ))}
       </div>
 
-      {/* Engineering Manager Executive Pivot Matrix (Repo, Vuln Type, Team, Ecosystem) */}
+      {/* Engineering Manager Executive Pivot Matrix */}
       {userRole === 'manager' && (
         <ManagerMetricsPanel
           findings={findings}
           triageNotes={triageNotes}
           activePivotFilter={pivotFilter}
-          onSelectPivotFilter={(next) => {
-            setSubView('repo');
-            setPivotFilter(next);
-          }}
-          onLoadSampleSandbox={handleLoadSampleAndFocusRepo}
+          onSelectPivotFilter={setPivotFilter}
+          onLoadSampleSandbox={onLoadSampleSandbox}
           onGoToUpload={onGoToUpload}
         />
       )}
 
-      {/* High-Severity Threshold Summary Bar */}
-      <AlertSummaryBar
-        findings={findings}
-        triageNotes={triageNotes}
-        alertCvssThreshold={alertCvssThreshold}
-        browserNotificationsEnabled={browserNotificationsEnabled}
-        isExportingPdf={isExportingPdf}
-        onExportExecutivePdf={() => void handleExportExecutivePdf()}
-        onChangeAlertCvssThreshold={onChangeAlertCvssThreshold}
-        onToggleBrowserNotifications={onToggleBrowserNotifications}
-      />
-
-      {/* In-View Mode Switch: Repo & VIT Queue vs. Global Threat Radar vs. Library Advisor */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
-        <div
-          role="tablist"
-          aria-label="Workbench data view"
-          className="inline-flex flex-nowrap items-center max-w-full overflow-x-auto rounded-lg border border-border bg-muted/60 p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'repo'}
-            onClick={() => setSubView('repo')}
-            className={cn(
-              'inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
-              subView === 'repo'
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Download className="h-3.5 w-3.5 rotate-180" />
-            <span>Repo &amp; VIT Queue</span>
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-              ({findings.length})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'radar'}
-            onClick={() => setSubView('radar')}
-            className={cn(
-              'inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
-              subView === 'radar'
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Radar className="h-3.5 w-3.5" />
-            <span>Global Threat Radar</span>
-            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-              ({filteredRadar.length})
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            aria-selected={subView === 'advisor'}
-            onClick={() => setSubView('advisor')}
-            className={cn(
-              'inline-flex items-center gap-2 rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors whitespace-nowrap cursor-pointer',
-              subView === 'advisor'
-                ? 'bg-card text-foreground shadow-xs'
-                : 'text-muted-foreground hover:text-foreground'
-            )}
-          >
-            <Package className="h-3.5 w-3.5" />
-            <span>Library Version Advisor</span>
-          </button>
-        </div>
-
-        {isScanning && (
-          <div
-            role="status"
-            aria-live="polite"
-            className="inline-flex items-center gap-2 text-xs text-blue-700 dark:text-blue-400"
-          >
-            <RefreshCw className="h-3.5 w-3.5 animate-spin" />
-            <span>{scanStatusText || 'Scanning locally...'}</span>
-          </div>
-        )}
-      </div>
-
-      {subView === 'repo' ? (
-        <div className="space-y-3">
-          {pivotFilter && (
-            <div className="rounded-lg border border-blue-200 dark:border-blue-500/35 bg-blue-50/70 dark:bg-blue-950/25 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="text-foreground">
-                <span className="text-muted-foreground">Active Manager Pivot · </span>
-                <span className="font-medium capitalize">
-                  {pivotFilter.dimension === 'repo'
-                    ? 'Repository / Source'
-                    : pivotFilter.dimension === 'type'
-                    ? 'Vulnerability Type'
-                    : pivotFilter.dimension === 'team'
-                    ? 'Team / Group'
-                    : 'Ecosystem'}
-                  :
-                </span>{' '}
-                <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">
-                  {pivotFilter.value}
-                </span>{' '}
-                <span className="text-muted-foreground font-mono tabular-nums">
-                  ({filteredFindings.length} finding{filteredFindings.length === 1 ? '' : 's'})
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPivotFilter(null)}
-                className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
-              >
-                Clear pivot
-              </button>
-            </div>
-          )}
-          <RepoFindingsTable
-          userRole={userRole}
+      {/* High-Severity Threshold Summary Bar (shown when repo findings exist) */}
+      {findings.length > 0 && (
+        <AlertSummaryBar
           findings={findings}
-          filteredFindings={filteredFindings}
           triageNotes={triageNotes}
-          isScanning={isScanning}
-          repoSearch={repoSearch}
-          severityFilter={severityFilter}
-          lifecycleFilter={lifecycleFilter}
-          kevOnly={kevOnly}
-          includeDevDeps={includeDevDeps}
-          ciFilter={ciFilter}
-          groupFilter={groupFilter}
-          stateFilter={stateFilter}
-          owaspFilter={owaspFilter}
-          uniqueCis={uniqueCis}
-          uniqueGroups={uniqueGroups}
-          uniqueStates={uniqueStates}
-          uniqueOwasp={uniqueOwasp}
-          hasActiveFilters={hasActiveRepoFilters}
-          onChangeRepoSearch={setRepoSearch}
-          onChangeSeverityFilter={(v) => {
-            setQuickFilter('NONE');
-            setSeverityFilter(v);
-          }}
-          onChangeLifecycleFilter={(v) => {
-            setQuickFilter('NONE');
-            setLifecycleFilter(v);
-          }}
-          onToggleKevOnly={() => {
-            setQuickFilter('NONE');
-            setKevOnly((p) => !p);
-          }}
-          onChangeIncludeDevDeps={setIncludeDevDeps}
-          onChangeCiFilter={setCiFilter}
-          onChangeGroupFilter={setGroupFilter}
-          onChangeStateFilter={setStateFilter}
-          onChangeOwaspFilter={setOwaspFilter}
-          onResetFilters={resetRepoFilters}
-          onSelectDetail={onSelectDetail}
-          onOpenComparatorRule={onOpenComparatorRule}
-          onLoadSampleSandbox={handleLoadSampleAndFocusRepo}
-          onGoToUpload={onGoToUpload}
-        />
-        </div>
-      ) : subView === 'radar' ? (
-        <GlobalThreatRadarPanel
-          filteredRadar={filteredRadar}
-          repoCveSet={repoCveSet}
-          repoPackageSet={repoPackageSet}
-          intelligenceSource={intelligenceSource}
-          networkMode={networkMode}
-          refreshIntervalMinutes={refreshIntervalMinutes}
-          countdownSeconds={countdownSeconds}
-          profiles={profiles}
-          activeProfileId={activeProfileId}
-          isRadarSyncing={isRadarSyncing}
-          radarLastSyncedAt={radarLastSyncedAt}
-          radarStatuses={radarStatuses}
-          liveSearchResult={liveSearchResult}
-          isLiveSearching={isLiveSearching}
-          radarSearch={radarSearch}
-          radarEcosystem={radarEcosystem}
-          radarSeverity={radarSeverity}
-          radarKevOnly={radarKevOnly}
-          onChangeRadarSearch={setRadarSearch}
-          onChangeRadarEcosystem={setRadarEcosystem}
-          onChangeRadarSeverity={setRadarSeverity}
-          onToggleRadarKevOnly={() => setRadarKevOnly((p) => !p)}
-          onChangeIntelligenceSource={onChangeIntelligenceSource}
-          onChangeRefreshInterval={onChangeRefreshInterval}
-          onRefreshRadarNow={onRefreshRadarNow}
-          onRunLiveGlobalSearch={onRunLiveGlobalSearch}
-          onClearLiveSearch={onClearLiveSearch}
-          onSelectProfile={onSelectProfile}
-          onCreateProfile={onCreateProfile}
-          onDeleteProfile={onDeleteProfile}
-          onSelectDetail={onSelectDetail}
-        />
-      ) : (
-        <LibraryVersionAdvisorPanel
-          networkMode={networkMode}
-          packages={packages}
-          findings={findings}
-          initialLookup={advisorLookupRequest}
-          onSearchGlobalCves={(pkgQuery) => {
-            setSubView('radar');
-            setRadarSearch(pkgQuery);
-            onRunLiveGlobalSearch(pkgQuery, 'ALL');
-          }}
+          alertCvssThreshold={alertCvssThreshold}
+          browserNotificationsEnabled={browserNotificationsEnabled}
+          onChangeAlertCvssThreshold={onChangeAlertCvssThreshold}
+          onToggleBrowserNotifications={onToggleBrowserNotifications}
         />
       )}
+
+      {pivotFilter && (
+        <div className="rounded-lg border border-blue-200 dark:border-blue-500/35 bg-blue-50/70 dark:bg-blue-950/25 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="text-foreground">
+            <span className="text-muted-foreground">Active Manager Pivot · </span>
+            <span className="font-medium capitalize">
+              {pivotFilter.dimension === 'repo'
+                ? 'Repository / Source'
+                : pivotFilter.dimension === 'type'
+                ? 'Vulnerability Type'
+                : pivotFilter.dimension === 'team'
+                ? 'Team / Group'
+                : 'Ecosystem'}
+              :
+            </span>{' '}
+            <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">
+              {pivotFilter.value}
+            </span>{' '}
+            <span className="text-muted-foreground font-mono tabular-nums">
+              ({filteredFindings.length} finding{filteredFindings.length === 1 ? '' : 's'})
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPivotFilter(null)}
+            className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+          >
+            Clear pivot
+          </button>
+        </div>
+      )}
+
+      {/* Correlated Repo & ServiceNow VIT Findings Table */}
+      <RepoFindingsTable
+        userRole={userRole}
+        findings={findings}
+        filteredFindings={filteredFindings}
+        triageNotes={triageNotes}
+        isScanning={isScanning}
+        repoSearch={repoSearch}
+        severityFilter={severityFilter}
+        lifecycleFilter={lifecycleFilter}
+        kevOnly={kevOnly}
+        includeDevDeps={includeDevDeps}
+        ciFilter={ciFilter}
+        groupFilter={groupFilter}
+        stateFilter={stateFilter}
+        owaspFilter={owaspFilter}
+        uniqueCis={uniqueCis}
+        uniqueGroups={uniqueGroups}
+        uniqueStates={uniqueStates}
+        uniqueOwasp={uniqueOwasp}
+        hasActiveFilters={hasActiveRepoFilters}
+        onChangeRepoSearch={setRepoSearch}
+        onChangeSeverityFilter={(v) => {
+          setQuickFilter('NONE');
+          setSeverityFilter(v);
+        }}
+        onChangeLifecycleFilter={(v) => {
+          setQuickFilter('NONE');
+          setLifecycleFilter(v);
+        }}
+        onToggleKevOnly={() => {
+          setQuickFilter('NONE');
+          setKevOnly((p) => !p);
+        }}
+        onChangeIncludeDevDeps={setIncludeDevDeps}
+        onChangeCiFilter={setCiFilter}
+        onChangeGroupFilter={setGroupFilter}
+        onChangeStateFilter={setStateFilter}
+        onChangeOwaspFilter={setOwaspFilter}
+        onResetFilters={resetRepoFilters}
+        onSelectDetail={onSelectDetail}
+        onOpenComparatorRule={onOpenComparatorRule}
+        onLoadSampleSandbox={onLoadSampleSandbox}
+        onGoToUpload={onGoToUpload}
+      />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.1.0",
   "ecosystem": "Docker",
   "language": "dockerfile",
   "rules": [
@@ -26,6 +26,13 @@
         "filename": "Dockerfile",
         "before": "FROM node:16-alpine",
         "after": "FROM node:22.11-alpine3.20"
+      },
+      "securityVerification": {
+        "toolLabel": "Docker CLI / Container Runtime Check",
+        "attackerVector": "Exploits unpatched OpenSSL/libc binaries in EOL base layers or leverages UID 0 (root) inside the pod to escalate or tamper with mounted volumes.",
+        "safeVerificationTest": "docker run --rm --entrypoint id my-service:staging\ndocker inspect --format='{{.Config.User}}' my-service:staging",
+        "expectedHardenedResult": "Reports a non-zero UID (e.g., uid=100(appuser)), active LTS runtime version, and zero build tools/devDependencies in the final image.",
+        "defensePrinciple": "Enforce multi-stage builds, npm ci --ignore-scripts, active LTS minimal images, and explicit non-root USER."
       }
     },
     {
@@ -50,6 +57,13 @@
         "filename": "Dockerfile",
         "before": "FROM openjdk:11-jre-slim",
         "after": "FROM eclipse-temurin:21.0.5_11-jre-alpine"
+      },
+      "securityVerification": {
+        "toolLabel": "Docker CLI / Image Provenance Check",
+        "attackerVector": "Targets legacy OpenSSL/Debian CVEs and HTTP/2 rapid-reset flaws in unmaintained openjdk:11-jre-slim layers running as root.",
+        "safeVerificationTest": "docker run --rm --entrypoint sh payments-service:staging -c \"id && java -version\"",
+        "expectedHardenedResult": "Outputs uid=100(spring) (non-root) and Eclipse Temurin OpenJDK 21.0.5+ with zero deprecated openjdk:11 layers.",
+        "defensePrinciple": "Pin actively patched LTS JVM base images by exact version or digest and run with least-privilege non-root UID."
       }
     }
   ]

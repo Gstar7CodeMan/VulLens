@@ -7,6 +7,8 @@ import {
 } from '@/src/lib/network-guard';
 import { queryVulnerabilitiesForPackages } from '@/src/lib/osv-client';
 import { parsePackageJson, parsePomXml, parseServiceNowVit } from '@/src/lib/parsers';
+import { sanitizeExternalUrl } from '@/src/lib/sanitize';
+import { SECURE_CODING_RULES } from '@/src/rules';
 
 export interface SelfTestCheckResult {
   id: string;
@@ -226,6 +228,31 @@ export async function runLiveAndOfflineSelfTest(options: {
       )} (max CVSS ${Math.max(...correlated.map((c) => c.cvssScore), 0).toFixed(
         1
       )}) — Summary Report & Email Draft ready.`,
+    });
+
+    // 5. Safe Link Sanitizer & Playbook / Route Integrity Check
+    const t5Start = performance.now();
+    const blockedPayloads = [
+      sanitizeExternalUrl('javascript:alert(1)'),
+      sanitizeExternalUrl('data:text/html,<script>alert(1)</script>'),
+      sanitizeExternalUrl('vbscript:msgbox(1)'),
+      sanitizeExternalUrl('file:///etc/passwd'),
+    ];
+    const allowedLink = sanitizeExternalUrl('https://nvd.nist.gov/vuln/detail/CVE-2021-44228');
+    const allBlocked = blockedPayloads.every((v) => v === null);
+    const validRules = SECURE_CODING_RULES.every(
+      (r) => Boolean(r.id && r.title && r.vulnerableCode && r.remediatedCode)
+    );
+    const t5Ms = Math.round(performance.now() - t5Start);
+    checks.push({
+      id: 'link-and-playbook-integrity',
+      name: '5. Safe Links, Playbooks & Route Integrity',
+      status: allBlocked && Boolean(allowedLink) && validRules && SECURE_CODING_RULES.length > 0 ? 'pass' : 'fail',
+      latencyMs: t5Ms,
+      detail:
+        allBlocked && Boolean(allowedLink) && validRules
+          ? `Blocked 4/4 unsafe URL schemes (javascript:, data:, vbscript:, file:), verified HTTPS advisory pass-through, and confirmed all ${SECURE_CODING_RULES.length} secure-coding playbooks have complete before/after diffs.`
+          : 'One or more URL sanitization or playbook integrity assertions failed.',
     });
   } finally {
     // Always restore the user's selected mode

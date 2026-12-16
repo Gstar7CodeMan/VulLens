@@ -39,28 +39,24 @@ interface HelpFaqDialogProps {
 
 const FAQ_ITEMS: Array<{ q: string; a: string }> = [
   {
-    q: 'How do I know if Live Mode is actually working and fetching real data?',
-    a: 'Check the Live Status Bar directly below the top header—it displays the live connection state for OSV.dev, NIST NVD 2.0, and CISA KEV plus the exact last-synced timestamp. You can also click "Run Full Live + Offline Test" in the Self-Test tab here to send a harmless dummy Maven coordinate (log4j-core 2.14.1) to api.osv.dev and verify an HTTP 200 response with measured latency in milliseconds.',
+    q: 'How do I know if Live Mode and all sections are actually working?',
+    a: 'Use the Verify tab here to run the built-in 5-point diagnostic. It checks local offline parsing, strict Air-Gap fetch blocking, a live HTTP 200 probe to api.osv.dev with measured latency, CVSS threshold alerting, and external link sanitization plus playbook integrity.',
   },
   {
     q: 'Where do I configure the auto-refresh frequency?',
-    a: 'The Refresh Frequency selector (Manual, Every 5 mins, Every 15 mins, Every 30 mins) is pinned directly in the Live Status Bar right under the top header, alongside the live countdown timer and a manual Refresh Now button. Switching to Strict Air-Gap Mode automatically pauses all timers.',
+    a: 'Open the dedicated Threat Radar page to set your refresh cadence (Manual, Every 5 mins, Every 15 mins, or Every 30 mins). You can also trigger a manual Sync from the workspace strip at any time. Switching to Air-Gap Mode automatically pauses all timers.',
   },
   {
     q: 'Does VulnLens ever upload my source code, filenames, or ServiceNow CSVs?',
-    a: 'No—never. All XML, JSON, Gradle, Dockerfile, and CSV parsing runs 100% inside your browser memory and persists only to local browser IndexedDB. In Live Mode, only public package coordinates (ecosystem, package name, version) are sent to api.osv.dev. In Air-Gapped Mode, zero outbound requests are permitted.',
+    a: 'No—never. All XML, JSON, Gradle, Dockerfile, and CSV parsing runs 100% inside your browser memory and persists only to local browser IndexedDB. In Live Mode, only public package coordinates (ecosystem, package name, version) are sent to allowlisted advisory APIs. In Air-Gapped Mode, zero outbound requests are permitted.',
   },
   {
     q: 'Can I get alerts or an email when a repo has CVSS >= 8.0 or 9.0?',
-    a: 'Yes, without needing a backend email server or SMTP credentials. Set your CVSS alert threshold (8.0+ or 9.0+) in Overview & Alerts. Whenever a scan finishes, VulnLens highlights a High-Severity Summary Card where you can download a Markdown Summary Report, copy a formatted Slack/Teams alert, open a pre-filled local email draft (mailto:), or enable optional Browser Desktop Notifications.',
-  },
-  {
-    q: 'Is there anything better than TypeScript for a zero-backend browser workbench?',
-    a: 'For a 100% client-side web app hosted on GitHub Pages, TypeScript is currently the fastest and lightest choice because browsers run it natively with zero runtime download. Rust compiled to WebAssembly (WASM) is a great upgrade if you later parse massive 100MB+ SBOMs or binary JARs in-browser, while Python/Go are best kept as an optional companion CLI in CI/CD pipelines that outputs the same .json workspace file for VulnLens to open locally.',
+    a: 'Yes, without needing a backend email server or SMTP credentials. Set your CVSS alert threshold (7.0+, 8.0+, or 9.0+) in Repo Queue. Whenever findings load, VulnLens highlights an Alert Summary Bar where you can download a Markdown Summary Report, copy a formatted team alert, open a pre-filled local email draft, or enable optional Browser Desktop Notifications.',
   },
   {
     q: 'How do I share my findings with a teammate without a backend?',
-    a: 'Go to Upload & Settings -> Privacy & Air-Gap Audit and click "Export Workspace (.json)", or download the Markdown Action Plan / Safe CSV from Overview & Alerts. Your teammate can import that .json snapshot directly into their local browser.',
+    a: 'Open Upload -> Privacy & Air-Gap Audit and click "Export Workspace (.json)", or download Executive PDF, SARIF, CycloneDX SBOM, Markdown Action Plan, or Safe CSV from Repo Queue. Your teammate can import that .json snapshot directly into their local browser.',
   },
 ];
 
@@ -213,13 +209,12 @@ export function HelpFaqDialog({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <div className="text-xs font-semibold text-foreground">
-                    Dummy End-to-End Verification Suite
+                    5-Point Production &amp; Link Verification Suite
                   </div>
                   <p className="text-xs text-muted-foreground mt-0.5">
                     Tests local parsing, Air-Gap fetch blocking, live{' '}
-                    <span className="font-mono">api.osv.dev</span> lookup (using benign dummy{' '}
-                    <span className="font-mono">log4j-core 2.14.1</span>), and CVSS threshold
-                    alerting without touching your workspace data.
+                    <span className="font-mono">api.osv.dev</span> connectivity, CVSS alerting, and
+                    safe URL sanitization + playbook integrity without modifying your workspace.
                   </p>
                 </div>
               </div>

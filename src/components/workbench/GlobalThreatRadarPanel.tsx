@@ -44,6 +44,7 @@ import type {
 } from '@/src/types/vulnlens';
 
 export const ALL_ECOSYSTEMS: readonly RadarEcosystem[] = [
+  'Cloud / IaC',
   'npm',
   'PyPI',
   'Maven',
@@ -62,11 +63,13 @@ const SEVERITY_TEXT: Readonly<Record<Severity, string>> = {
 };
 
 const QUICK_GLOBAL_QUERIES = [
+  'hashicorp',
+  'azure',
+  'kubernetes',
+  'terraform',
+  'aws',
   'spring',
-  'log4j',
-  'jackson',
   'next.js',
-  'express',
   'django',
   'openssl',
 ] as const;
@@ -148,12 +151,27 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
     'npm',
     'Maven',
   ]);
-  const [sortBy, setSortBy] = useState<'cvss' | 'epss' | 'modified'>('cvss');
+  const [sortBy, setSortBy] = useState<'cvss' | 'epss' | 'published' | 'modified'>('published');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [freshnessWindow, setFreshnessWindow] = useState<'ALL' | '24H' | '7D'>('ALL');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
-  const toggleSort = (field: 'cvss' | 'epss' | 'modified') => {
+  const formatRelativeAge = (iso: string): string => {
+    const ts = Date.parse(iso);
+    if (!Number.isFinite(ts)) return iso.slice(0, 10);
+    const diffMs = Date.now() - ts;
+    if (diffMs < 0) return 'Just now';
+    const mins = Math.floor(diffMs / 60_000);
+    if (mins < 60) return `${Math.max(1, mins)}m ago`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `${hours}h ago`;
+    const days = Math.floor(hours / 24);
+    if (days < 30) return `${days}d ago`;
+    return iso.slice(0, 10);
+  };
+
+  const toggleSort = (field: 'cvss' | 'epss' | 'published' | 'modified') => {
     setPage(1);
     if (sortBy === field) {
       setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
@@ -163,7 +181,7 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
     }
   };
 
-  const renderSortIcon = (field: 'cvss' | 'epss' | 'modified') => {
+  const renderSortIcon = (field: 'cvss' | 'epss' | 'published' | 'modified') => {
     if (sortBy !== field) return <ArrowUpDown className="h-3 w-3 opacity-60" />;
     return sortDir === 'asc' ? (
       <ArrowUp className="h-3 w-3 text-blue-600 dark:text-blue-400" />
@@ -172,18 +190,57 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
     );
   };
 
+  const last24hCount = useMemo(() => {
+    const cutoff = Date.now() - 24 * 3600 * 1000;
+    return filteredRadar.filter((item) => {
+      const ts = Math.max(Date.parse(item.publishedAt) || 0, Date.parse(item.modifiedAt) || 0);
+      return ts >= cutoff;
+    }).length;
+  }, [filteredRadar]);
+
   const sortedRadar = useMemo(() => {
+    const cutoff =
+      freshnessWindow === '24H'
+        ? Date.now() - 24 * 3600 * 1000
+        : freshnessWindow === '7D'
+        ? Date.now() - 7 * 24 * 3600 * 1000
+        : 0;
+    const windowFiltered =
+      cutoff > 0
+        ? filteredRadar.filter((item) => {
+            const ts = Math.max(Date.parse(item.publishedAt) || 0, Date.parse(item.modifiedAt) || 0);
+            return ts >= cutoff;
+          })
+        : filteredRadar;
+
     const dir = sortDir === 'asc' ? 1 : -1;
-    return [...filteredRadar].sort((a, b) => {
+    return [...windowFiltered].sort((a, b) => {
       if (sortBy === 'epss') return (a.epssScore - b.epssScore) * dir;
-      if (sortBy === 'modified') return a.modifiedAt.localeCompare(b.modifiedAt) * dir;
+      if (sortBy === 'published') {
+        const tsA = Date.parse(a.publishedAt || a.modifiedAt) || 0;
+        const tsB = Date.parse(b.publishedAt || b.modifiedAt) || 0;
+        return (tsA - tsB) * dir;
+      }
+      if (sortBy === 'modified') {
+        const tsA = Math.max(Date.parse(a.modifiedAt) || 0, Date.parse(a.publishedAt) || 0);
+        const tsB = Math.max(Date.parse(b.modifiedAt) || 0, Date.parse(b.publishedAt) || 0);
+        return (tsA - tsB) * dir;
+      }
       return (a.cvssScore - b.cvssScore) * dir;
     });
-  }, [filteredRadar, sortBy, sortDir]);
+  }, [filteredRadar, freshnessWindow, sortBy, sortDir]);
 
   useEffect(() => {
     setPage(1);
-  }, [filteredRadar.length, activeProfileId, radarEcosystem, radarSeverity, radarKevOnly, liveSearchResult?.query]);
+  }, [
+    filteredRadar.length,
+    activeProfileId,
+    radarEcosystem,
+    radarSeverity,
+    radarKevOnly,
+    freshnessWindow,
+    liveSearchResult?.query,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(sortedRadar.length / pageSize));
   const safePage = Math.min(page, totalPages);
@@ -216,7 +273,7 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">Intel Source:</span>
-            <div className="w-52">
+            <div className="w-60">
               <Select
                 value={intelligenceSource}
                 onValueChange={(v) => onChangeIntelligenceSource(v as IntelligenceSource)}
@@ -225,10 +282,11 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="UNIFIED">Unified (OSV + NVD + KEV)</SelectItem>
-                  <SelectItem value="OSV">OSV.dev Advisories</SelectItem>
-                  <SelectItem value="NVD">NIST NVD 2.0</SelectItem>
-                  <SelectItem value="CISA_KEV">CISA KEV Only</SelectItem>
+                  <SelectItem value="UNIFIED">Unified (GHSA + NVD + OSV + KEV)</SelectItem>
+                  <SelectItem value="GHSA">GitHub Advisories (GHSA Live)</SelectItem>
+                  <SelectItem value="NVD">NIST NVD 2.0 (Newest 24h)</SelectItem>
+                  <SelectItem value="OSV">OSV.dev Ecosystem Feed</SelectItem>
+                  <SelectItem value="CISA_KEV">CISA KEV Live Catalog</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -272,9 +330,15 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
 
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
             {radarStatuses.map((st) => (
-              <span key={st.source} className="font-mono">
+              <span key={st.source} title={st.detail} className="font-mono">
                 {st.source}:{' '}
-                <strong className="text-foreground">
+                <strong
+                  className={cn(
+                    st.state === 'live'
+                      ? 'text-emerald-700 dark:text-emerald-400'
+                      : 'text-foreground'
+                  )}
+                >
                   {st.state === 'live'
                     ? 'Live'
                     : st.state === 'cached'
@@ -366,7 +430,7 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
                     onClearLiveSearch();
                   }
                 }}
-                placeholder="Query any framework (spring, next.js), package, or CVE ID..."
+                placeholder="Query cloud/IaC (hashicorp, azure, kubernetes), framework, package, or CVE ID..."
                 aria-label="Search global threat radar"
                 className="pl-8 bg-card"
               />
@@ -418,6 +482,22 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
             </Select>
           </div>
 
+          <div className="w-36">
+            <Select
+              value={freshnessWindow}
+              onValueChange={(v) => setFreshnessWindow(v as 'ALL' | '24H' | '7D')}
+            >
+              <SelectTrigger className="bg-card" aria-label="Filter radar by freshness">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Time</SelectItem>
+                <SelectItem value="24H">Last 24 Hours ({last24hCount})</SelectItem>
+                <SelectItem value="7D">Last 7 Days</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
           <Button
             type="button"
             variant={radarKevOnly ? 'destructive' : 'outline'}
@@ -450,9 +530,12 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
               </button>
             ))}
           </div>
-          {radarStatuses.find((s) => s.source === 'OSV')?.detail && !liveSearchResult && (
-            <span className="text-muted-foreground font-mono">
-              {radarStatuses.find((s) => s.source === 'OSV')?.detail}
+          {!liveSearchResult && (
+            <span className="text-muted-foreground font-mono tabular-nums">
+              {radarStatuses.find((s) => s.source === 'NVD' && s.state === 'live')?.detail ||
+                radarStatuses.find((s) => s.source === 'GHSA' && s.state === 'live')?.detail ||
+                radarStatuses.find((s) => s.source === 'OSV')?.detail ||
+                ''}
             </span>
           )}
         </div>
@@ -481,7 +564,7 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
       {/* Radar Table */}
       <div className="rounded-lg border border-border bg-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[760px] text-left border-collapse">
+          <table className="w-full min-w-[860px] text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-[11px] font-semibold tracking-wide text-muted-foreground">
                 <th className="py-2.5 px-4 whitespace-nowrap">
@@ -510,6 +593,16 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
                 <th className="py-2.5 px-4 whitespace-nowrap">
                   <button
                     type="button"
+                    onClick={() => toggleSort('published')}
+                    className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                  >
+                    <span>First Found / Published</span>
+                    {renderSortIcon('published')}
+                  </button>
+                </th>
+                <th className="py-2.5 px-4 whitespace-nowrap">
+                  <button
+                    type="button"
                     onClick={() => toggleSort('modified')}
                     className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                   >
@@ -522,7 +615,7 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
             <tbody className="divide-y divide-border text-xs">
               {sortedRadar.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 px-4 text-center text-muted-foreground">
+                  <td colSpan={7} className="py-10 px-4 text-center text-muted-foreground">
                     No global radar advisories match the selected Tech Stack Profile or filters.
                   </td>
                 </tr>
@@ -602,10 +695,40 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
                         {item.fixedVersion || 'See advisory'}
                       </td>
 
+                      <td
+                        className="py-3 px-4 align-top whitespace-nowrap font-mono tabular-nums"
+                        title={`First published: ${item.publishedAt || item.modifiedAt}`}
+                      >
+                        <div className="text-foreground font-medium">
+                          {(item.publishedAt || item.modifiedAt).slice(0, 10)}
+                        </div>
+                        <div
+                          className={cn(
+                            'text-[11px]',
+                            Date.now() - (Date.parse(item.publishedAt || item.modifiedAt) || 0) <
+                              24 * 3600 * 1000
+                              ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                              : 'text-muted-foreground'
+                          )}
+                        >
+                          {formatRelativeAge(item.publishedAt || item.modifiedAt)}
+                        </div>
+                      </td>
+
                       <td className="py-3 px-4 align-top whitespace-nowrap">
                         <div className="font-mono text-[11px] text-foreground">{item.source}</div>
-                        <div className="font-mono text-[11px] text-muted-foreground tabular-nums">
-                          {item.modifiedAt.slice(0, 10)}
+                        <div
+                          className="font-mono text-[11px] text-muted-foreground tabular-nums"
+                          title={`Last updated: ${item.modifiedAt || item.publishedAt}`}
+                        >
+                          <span
+                            className={cn(
+                              Date.now() - (Date.parse(item.modifiedAt || item.publishedAt) || 0) <
+                                24 * 3600 * 1000 && 'text-emerald-700 dark:text-emerald-400 font-medium'
+                            )}
+                          >
+                            {formatRelativeAge(item.modifiedAt || item.publishedAt)}
+                          </span>
                         </div>
                       </td>
                     </tr>

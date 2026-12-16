@@ -7,7 +7,8 @@ export type Ecosystem =
   | 'crates.io'
   | 'NuGet'
   | 'Debian'
-  | 'Alpine';
+  | 'Alpine'
+  | 'Cloud / IaC';
 
 export type RadarEcosystem =
   | 'npm'
@@ -17,13 +18,14 @@ export type RadarEcosystem =
   | 'crates.io'
   | 'NuGet'
   | 'Debian'
-  | 'Alpine';
+  | 'Alpine'
+  | 'Cloud / IaC';
 
 export type UserRole = 'dev' | 'architect' | 'po' | 'manager' | 'seceng';
 
 export type ThemeMode = 'light' | 'dark';
 
-export type IntelligenceSource = 'UNIFIED' | 'OSV' | 'NVD' | 'CISA_KEV';
+export type IntelligenceSource = 'UNIFIED' | 'GHSA' | 'OSV' | 'NVD' | 'CISA_KEV';
 
 export type RefreshIntervalMinutes = 0 | 5 | 15 | 30;
 
@@ -64,7 +66,7 @@ export interface RadarVulnerability {
   id: string;
   cveId: string;
   advisoryId: string;
-  source: 'OSV' | 'NVD' | 'CISA_KEV';
+  source: 'GHSA' | 'OSV' | 'NVD' | 'CISA_KEV';
   title: string;
   summary: string;
   ecosystem: RadarEcosystem;
@@ -263,9 +265,17 @@ export interface NetworkAuditEntry {
   bytesSent?: number;
 }
 
+export interface SecurityVerificationPlaybook {
+  toolLabel: string;
+  attackerVector: string;
+  safeVerificationTest: string;
+  expectedHardenedResult: string;
+  defensePrinciple: string;
+}
+
 export interface SecureCodingRule {
   id: string;
-  language: 'java-spring' | 'typescript-node' | 'python-api' | 'dockerfile';
+  language: 'java-spring' | 'typescript-node' | 'python-api' | 'dockerfile' | 'cloud-iac';
   framework: string;
   title: string;
   cweId: string;
@@ -283,6 +293,7 @@ export interface SecureCodingRule {
     before: string;
     after: string;
   };
+  securityVerification?: SecurityVerificationPlaybook;
 }
 
 export interface OwaspCategoryMapping {

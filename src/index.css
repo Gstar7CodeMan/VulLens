@@ -2,7 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -25,52 +25,52 @@
   --color-ring: var(--ring);
 }
 
-/* Industry-Standard Crisp Light Mode (Default: GitHub / Linear / Vercel aesthetic) */
+/* Precision Neutral Light Mode (Apple / Tesla studio monochrome + focused cobalt accent) */
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #fbfbfd;
+  --foreground: #1d1d1f;
   --card: #ffffff;
-  --card-foreground: #0f172a;
+  --card-foreground: #1d1d1f;
   --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #2563eb;
+  --popover-foreground: #1d1d1f;
+  --primary: #0071e3;
   --primary-foreground: #ffffff;
-  --secondary: #f1f5f9;
-  --secondary-foreground: #0f172a;
-  --muted: #f1f5f9;
-  --muted-foreground: #475569;
-  --accent: #f1f5f9;
-  --accent-foreground: #0f172a;
-  --destructive: #dc2626;
+  --secondary: #f5f5f7;
+  --secondary-foreground: #1d1d1f;
+  --muted: #f5f5f7;
+  --muted-foreground: #6e6e73;
+  --accent: #f0f0f5;
+  --accent-foreground: #1d1d1f;
+  --destructive: #d70015;
   --destructive-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #cbd5e1;
-  --ring: #2563eb;
-  --radius: 0.5rem;
+  --border: #e5e5ea;
+  --input: #d2d2d7;
+  --ring: #0071e3;
+  --radius: 0.75rem;
   color-scheme: light;
 }
 
-/* Refined Neutral Charcoal Dark Mode (Restrained, high-contrast, zero neon eye-strain) */
+/* True Obsidian Dark Mode (Apple Pro / Tesla Midnight monochrome, zero muddy slate) */
 .dark {
-  --background: #0b0e14;
-  --foreground: #f1f5f9;
-  --card: #121721;
-  --card-foreground: #f1f5f9;
-  --popover: #121721;
-  --popover-foreground: #f1f5f9;
-  --primary: #3b82f6;
+  --background: #000000;
+  --foreground: #f5f5f7;
+  --card: #111113;
+  --card-foreground: #f5f5f7;
+  --popover: #141417;
+  --popover-foreground: #f5f5f7;
+  --primary: #2997ff;
   --primary-foreground: #ffffff;
-  --secondary: #1b2230;
-  --secondary-foreground: #e2e8f0;
-  --muted: #171d29;
-  --muted-foreground: #94a3b8;
-  --accent: #1e2636;
-  --accent-foreground: #f8fafc;
-  --destructive: #ef4444;
+  --secondary: #1c1c1f;
+  --secondary-foreground: #f5f5f7;
+  --muted: #161618;
+  --muted-foreground: #a1a1a6;
+  --accent: #222226;
+  --accent-foreground: #f5f5f7;
+  --destructive: #ff453a;
   --destructive-foreground: #ffffff;
-  --border: #232b3b;
-  --input: #2c3649;
-  --ring: #3b82f6;
+  --border: #26262a;
+  --input: #34343a;
+  --ring: #2997ff;
   color-scheme: dark;
 }
 
@@ -84,12 +84,16 @@
     color: var(--foreground);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
   body {
     background-color: var(--background);
     color: var(--foreground);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     overflow-x: clip;
+  }
+  .dark body {
+    letter-spacing: 0.005em;
   }
   code,
   pre,
@@ -112,12 +116,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
+  background: #d2d2d7;
+  border-radius: 9999px;
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: #283142;
+  background: #34343a;
 }
 
 /* Freeze element-level transitions during theme swap so every element lands atomically on its final color */

@@ -268,6 +268,66 @@ export const LIBRARY_QUICK_ALIASES: Readonly<
     fallbackLatest: '13.0.3',
     license: 'MIT',
   },
+  vault: {
+    ecosystem: 'Go',
+    name: 'github.com/hashicorp/vault',
+    fallbackLatest: 'v1.20.1',
+    license: 'BSL-1.1',
+  },
+  'hashicorp-vault': {
+    ecosystem: 'Go',
+    name: 'github.com/hashicorp/vault',
+    fallbackLatest: 'v1.20.1',
+    license: 'BSL-1.1',
+  },
+  consul: {
+    ecosystem: 'Go',
+    name: 'github.com/hashicorp/consul',
+    fallbackLatest: 'v1.20.2',
+    license: 'BSL-1.1',
+  },
+  nomad: {
+    ecosystem: 'Go',
+    name: 'github.com/hashicorp/nomad',
+    fallbackLatest: 'v1.9.5',
+    license: 'BSL-1.1',
+  },
+  helm: {
+    ecosystem: 'Go',
+    name: 'helm.sh/helm/v3',
+    fallbackLatest: 'v3.17.3',
+    license: 'Apache-2.0',
+  },
+  'azure-identity': {
+    ecosystem: 'PyPI',
+    name: 'azure-identity',
+    fallbackLatest: '1.21.0',
+    license: 'MIT',
+  },
+  '@azure/identity': {
+    ecosystem: 'npm',
+    name: '@azure/identity',
+    fallbackLatest: '4.9.0',
+    license: 'MIT',
+  },
+  'azure.identity': {
+    ecosystem: 'NuGet',
+    name: 'Azure.Identity',
+    fallbackLatest: '1.13.2',
+    license: 'MIT',
+  },
+  boto3: {
+    ecosystem: 'PyPI',
+    name: 'boto3',
+    fallbackLatest: '1.38.0',
+    license: 'Apache-2.0',
+  },
+  'aws-sdk': {
+    ecosystem: 'npm',
+    name: '@aws-sdk/client-s3',
+    fallbackLatest: '3.799.0',
+    license: 'Apache-2.0',
+  },
 };
 
 export const POPULAR_LIBRARY_CHIPS: ReadonlyArray<{
@@ -275,16 +335,16 @@ export const POPULAR_LIBRARY_CHIPS: ReadonlyArray<{
   readonly query: string;
   readonly ecosystem: RegistryEcosystem;
 }> = [
+  { label: 'hashicorp/vault', query: 'github.com/hashicorp/vault', ecosystem: 'Go' },
+  { label: '@azure/identity', query: '@azure/identity', ecosystem: 'npm' },
+  { label: 'Azure.Identity', query: 'Azure.Identity', ecosystem: 'NuGet' },
+  { label: 'boto3', query: 'boto3', ecosystem: 'PyPI' },
+  { label: 'helm', query: 'helm.sh/helm/v3', ecosystem: 'Go' },
   { label: 'spring-webmvc', query: 'org.springframework:spring-webmvc', ecosystem: 'Maven' },
   { label: 'spring-boot', query: 'org.springframework.boot:spring-boot-starter-web', ecosystem: 'Maven' },
-  { label: 'jackson-databind', query: 'com.fasterxml.jackson.core:jackson-databind', ecosystem: 'Maven' },
-  { label: 'log4j-core', query: 'org.apache.logging.log4j:log4j-core', ecosystem: 'Maven' },
   { label: 'next', query: 'next', ecosystem: 'npm' },
   { label: 'express', query: 'express', ecosystem: 'npm' },
-  { label: 'axios', query: 'axios', ecosystem: 'npm' },
   { label: 'django', query: 'django', ecosystem: 'PyPI' },
-  { label: 'fastapi', query: 'fastapi', ecosystem: 'PyPI' },
-  { label: 'serde', query: 'serde', ecosystem: 'crates.io' },
 ];
 
 export function isRegistryEcosystem(eco: Ecosystem | string): eco is RegistryEcosystem {
@@ -400,7 +460,12 @@ export function resolvePackageTarget(
   if (trimmed.includes(':')) {
     return { ecosystem: 'Maven', name: trimmed };
   }
-  if (trimmed.startsWith('github.com/') || trimmed.startsWith('golang.org/') || trimmed.startsWith('k8s.io/')) {
+  if (
+    trimmed.startsWith('github.com/') ||
+    trimmed.startsWith('golang.org/') ||
+    trimmed.startsWith('k8s.io/') ||
+    trimmed.startsWith('helm.sh/')
+  ) {
     return { ecosystem: 'Go', name: trimmed };
   }
   if (trimmed.startsWith('@') && trimmed.includes('/')) {

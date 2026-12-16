@@ -31,6 +31,7 @@ import {
   type RegistryEcosystem,
   type RepoPackageUpgradeRow,
 } from '@/src/lib/package-registry';
+import { sanitizeExternalUrl } from '@/src/lib/sanitize';
 import { cn } from '@/src/lib/utils';
 import type { CorrelatedFinding, NetworkMode, ParsedPackage } from '@/src/types/vulnlens';
 
@@ -396,22 +397,31 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
                 })}
               </div>
 
-              {result.links.length > 0 && (
-                <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-                  {result.links.slice(0, 4).map((lnk) => (
-                    <a
-                      key={lnk.url}
-                      href={lnk.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
-                    >
-                      <span>{lnk.label}</span>
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  ))}
-                </div>
-              )}
+              {(() => {
+                const safeLinks = result.links
+                  .map((lnk) => {
+                    const safeUrl = sanitizeExternalUrl(lnk.url);
+                    return safeUrl ? { label: lnk.label, url: safeUrl } : null;
+                  })
+                  .filter((x): x is { label: string; url: string } => Boolean(x));
+                if (safeLinks.length === 0) return null;
+                return (
+                  <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
+                    {safeLinks.slice(0, 4).map((lnk) => (
+                      <a
+                        key={lnk.url}
+                        href={lnk.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground underline-offset-2 hover:underline"
+                      >
+                        <span>{lnk.label}</span>
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Recent Stable Release History */}
@@ -448,6 +458,143 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
               </div>
             </div>
           </div>
+
+          {/* Pre-Upgrade Security & Supply-Chain Guardrails */}
+          {(() => {
+            const ecoCommandMap: Record<
+              RegistryEcosystem,
+              { label: string; command: string; rationale: string }
+            > = {
+              npm: {
+                label: 'Safe Install & Script Guard',
+                command: 'npm ci --ignore-scripts && npm audit --omit=dev',
+                rationale:
+                  'Blocks malicious preinstall/postinstall lifecycle scripts and enforces package-lock.json SHA-512 integrity hashes.',
+              },
+              Maven: {
+                label: 'Transitive Tree & Override Check',
+                command: 'mvn dependency:tree -Dincludes=' + result.packageName,
+                rationale:
+                  'Confirms transitive dependencies or parent BOMs do not silently pin an older vulnerable version on the classpath.',
+              },
+              PyPI: {
+                label: 'Hash-Pinned Audit Check',
+                command: 'pip install --require-hashes -r requirements.txt && pip-audit',
+                rationale:
+                  'Prevents dependency confusion and verifies installed wheels match pinned cryptographic digests.',
+              },
+              Go: {
+                label: 'Module Checksum & Vuln Check',
+                command: 'go mod verify && govulncheck ./...',
+                rationale:
+                  'Validates go.sum against the Go checksum database and checks whether vulnerable symbols are actually reachable.',
+              },
+              'crates.io': {
+                label: 'Lockfile & Advisory Check',
+                command: 'cargo build --locked && cargo audit',
+                rationale:
+                  'Enforces Cargo.lock reproducibility and flags RustSec advisories or unexpected build.rs changes.',
+              },
+              NuGet: {
+                label: 'Locked Restore & Audit Check',
+                command: 'dotnet restore --locked-mode && dotnet list package --vulnerable',
+                rationale:
+                  'Verifies NuGet package signatures and locked dependency hashes against known advisories.',
+              },
+            };
+            const ecoGuard = ecoCommandMap[result.ecosystem];
+            const guardCopyKey = `guard-${result.ecosystem}-${result.packageName}`;
+            const guardCopied = copiedKey === guardCopyKey;
+
+            const guardItems: Array<{
+              tone: 'emerald' | 'amber' | 'rose';
+              title: string;
+              detail: string;
+            }> = [
+              {
+                tone: 'emerald',
+                title: 'Verify Package Provenance (Anti-Typosquatting)',
+                detail: `Confirm exact coordinate ${result.purl} matches the official upstream publisher before bumping your manifest.`,
+              },
+              {
+                tone: 'emerald',
+                title: ecoGuard.label,
+                detail: ecoGuard.rationale,
+              },
+            ];
+
+            if (result.upgradeType === 'MAJOR') {
+              guardItems.push({
+                tone: 'amber',
+                title: 'Major Upgrade — Audit Breaking Security Defaults',
+                detail:
+                  'Major bumps often change auth filters, deserializers, or TLS/redirect defaults. Re-run staging regression tests (Burp Repeater / unit tests) before release.',
+              });
+            }
+            if (result.safetyVerdict === 'HAS_ADVISORIES') {
+              guardItems.push({
+                tone: 'rose',
+                title: 'Open Advisory on Latest Release',
+                detail: `Latest version ${result.latestVersion} still matches ${result.latestVulnIds.slice(0, 3).join(', ')}. Review reachability and compensating controls before deploying.`,
+              });
+            }
+
+            return (
+              <div className="border-t border-border bg-muted/20 p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <h4 className="text-xs font-semibold text-foreground">
+                      Pre-Upgrade Security &amp; Supply-Chain Guardrails
+                    </h4>
+                  </div>
+                  <div className="flex items-center gap-2 rounded-md border border-border bg-card px-2.5 py-1 text-[11px] font-mono max-w-full overflow-x-auto">
+                    <span className="text-foreground truncate">{ecoGuard.command}</span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopy(guardCopyKey, ecoGuard.command)}
+                      className="inline-flex items-center gap-1 text-blue-700 dark:text-blue-400 hover:underline shrink-0 cursor-pointer"
+                    >
+                      {guardCopied ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                      <span>{guardCopied ? 'Copied' : 'Copy'}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+                  {guardItems.map((item) => (
+                    <div
+                      key={item.title}
+                      className={cn(
+                        'rounded-md border px-3 py-2.5 text-xs space-y-1 bg-card',
+                        item.tone === 'rose'
+                          ? 'border-rose-200 dark:border-rose-500/35'
+                          : item.tone === 'amber'
+                          ? 'border-amber-200 dark:border-amber-500/35'
+                          : 'border-border'
+                      )}
+                    >
+                      <div
+                        className={cn(
+                          'font-semibold',
+                          item.tone === 'rose'
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : item.tone === 'amber'
+                            ? 'text-amber-700 dark:text-amber-400'
+                            : 'text-foreground'
+                        )}
+                      >
+                        {item.title}
+                      </div>
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">
+                        {item.detail}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 

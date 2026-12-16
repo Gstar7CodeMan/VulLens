@@ -264,13 +264,15 @@ export function UploadAndSettingsView({
       </div>
 
       <Tabs defaultValue="upload">
-        <TabsList>
-          <TabsTrigger value="upload">Upload &amp; Paste ({documents.length})</TabsTrigger>
-          <TabsTrigger value="inventory">Parsed Inventory ({packages.length})</TabsTrigger>
-          <TabsTrigger value="privacy">
-            Privacy &amp; Air-Gap Audit {blockedCount > 0 ? `(${blockedCount})` : ''}
-          </TabsTrigger>
-        </TabsList>
+        <div className="max-w-full overflow-x-auto">
+          <TabsList>
+            <TabsTrigger value="upload">Upload &amp; Paste ({documents.length})</TabsTrigger>
+            <TabsTrigger value="inventory">Parsed Inventory ({packages.length})</TabsTrigger>
+            <TabsTrigger value="privacy">
+              Privacy &amp; Air-Gap Audit {blockedCount > 0 ? `(${blockedCount})` : ''}
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         {/* ================= TAB 1: UPLOAD & PASTE ================= */}
         <TabsContent value="upload" className="space-y-5">
@@ -635,7 +637,7 @@ export function UploadAndSettingsView({
                 >
                   {networkMode === 'AIR_GAPPED'
                     ? 'Strict Air-Gapped'
-                    : 'Live OSV / NVD / KEV / deps.dev'}
+                    : 'Live GHSA / NVD / OSV / KEV / EPSS'}
                 </span>
               </div>
 

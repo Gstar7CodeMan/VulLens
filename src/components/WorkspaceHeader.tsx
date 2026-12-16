@@ -5,14 +5,17 @@ import {
   Code2,
   FlaskConical,
   HelpCircle,
+  Home,
   Layers,
-  LayoutDashboard,
   Moon,
+  Package,
+  Radar,
   Radio,
   RefreshCw,
+  ShieldAlert,
   ShieldCheck,
-  SlidersHorizontal,
   Sun,
+  Upload,
   WifiOff,
 } from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
@@ -52,7 +55,6 @@ interface WorkspaceHeaderProps {
   readonly onChangeRole: (role: UserRole) => void;
   readonly onToggleTheme: () => void;
   readonly onChangeNetworkMode: (mode: NetworkMode) => void;
-  readonly onChangeRefreshInterval: (mins: RefreshIntervalMinutes) => void;
   readonly onRefreshRadarNow: () => void;
   readonly onOpenHelp: (tab: 'guide' | 'selftest' | 'faq') => void;
 }
@@ -81,19 +83,19 @@ function VulnLensMark() {
     >
       <path
         d="M12 2.25L4.25 5.4V11.3C4.25 16.25 7.55 20.6 12 21.75C16.45 20.6 19.75 16.25 19.75 11.3V5.4L12 2.25Z"
-        className="stroke-blue-600 dark:stroke-blue-400 fill-blue-50 dark:fill-slate-900"
-        strokeWidth="1.75"
+        className="stroke-foreground fill-muted"
+        strokeWidth="1.65"
       />
       <circle
         cx="12"
         cy="11.5"
         r="3.1"
-        className="stroke-emerald-600 dark:stroke-emerald-400"
+        className="stroke-primary"
         strokeWidth="1.75"
       />
       <path
         d="M14.3 13.8L16.6 16.1"
-        className="stroke-blue-600 dark:stroke-blue-400"
+        className="stroke-foreground"
         strokeWidth="1.75"
         strokeLinecap="round"
       />
@@ -119,7 +121,6 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
   onChangeRole,
   onToggleTheme,
   onChangeNetworkMode,
-  onChangeRefreshInterval,
   onRefreshRadarNow,
   onOpenHelp,
 }: WorkspaceHeaderProps) {
@@ -129,43 +130,53 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
     readonly icon: React.ComponentType<{ className?: string }>;
     readonly count?: number;
   }> = [
+    { id: 'home', label: 'Home', icon: Home },
     {
-      id: 'overview',
-      label: 'Overview',
-      icon: LayoutDashboard,
-      count: findingsCount > 0 ? findingsCount : radarCount,
+      id: 'repo',
+      label: 'Repo Queue',
+      icon: ShieldAlert,
+      count: findingsCount > 0 ? findingsCount : undefined,
     },
+    {
+      id: 'radar',
+      label: 'Threat Radar',
+      icon: Radar,
+      count: radarCount > 0 ? radarCount : undefined,
+    },
+    { id: 'advisor', label: 'Library Advisor', icon: Package },
     { id: 'fixes', label: 'Code Fixes', icon: Code2 },
-    {
-      id: 'settings',
-      label: 'Upload & Settings',
-      icon: SlidersHorizontal,
-      count:
-        documentsCount > 0 ? documentsCount : blockedAuditCount > 0 ? blockedAuditCount : undefined,
-    },
   ];
 
+  const mobileNavItems: ReadonlyArray<{
+    readonly id: ActiveScreen;
+    readonly label: string;
+    readonly icon: React.ComponentType<{ className?: string }>;
+  }> = [...navItems, { id: 'settings', label: 'Upload', icon: Upload }];
+
   const liveFeedCount = radarStatuses.filter((s) => s.state === 'live').length;
+  const isHome = activeScreen === 'home';
 
   return (
     <>
-      {/* Single-Row Sticky Top Navigation Bar (keeps mobile sticky height compact) */}
-      <header className="sticky top-0 z-40 border-b border-border bg-card/95 backdrop-blur-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4">
-          {/* Zone 1: Clean single-element Brand Wordmark */}
+      {/* Translucent Frosted Glass Precision Header */}
+      <header className="sticky top-0 z-40 border-b border-border/75 bg-background/80 backdrop-blur-xl supports-[backdrop-filter]:bg-background/72">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-6">
+          {/* Zone 1: Minimal Brand Wordmark */}
           <button
             type="button"
-            onClick={() => onChangeScreen('overview')}
+            onClick={() => onChangeScreen('home')}
             className="flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
           >
             <VulnLensMark />
-            <span className="text-sm font-bold tracking-tight text-foreground">VulnLens</span>
+            <span className="text-[15px] font-semibold tracking-[-0.02em] text-foreground">
+              VulnLens
+            </span>
           </button>
 
-          {/* Zone 2: Clean single-line Primary Nav Links */}
+          {/* Zone 2: Clean Single-Line Navigation */}
           <nav
             aria-label="Primary workspace navigation"
-            className="hidden md:flex items-center gap-6"
+            className="hidden lg:flex items-center gap-7"
           >
             {navItems.map((item) => {
               const active = activeScreen === item.id;
@@ -176,10 +187,10 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
                   aria-current={active ? 'page' : undefined}
                   onClick={() => onChangeScreen(item.id)}
                   className={cn(
-                    'relative py-4 text-xs font-medium transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer border-b-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                    'relative h-14 inline-flex items-center text-[13px] tracking-[-0.01em] transition-colors duration-150 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                     active
-                      ? 'border-blue-600 dark:border-blue-400 text-foreground'
-                      : 'border-transparent text-muted-foreground hover:text-foreground'
+                      ? 'text-foreground font-semibold'
+                      : 'text-muted-foreground font-normal hover:text-foreground'
                   )}
                 >
                   <span>{item.label}</span>
@@ -188,35 +199,59 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
                       {item.count}
                     </span>
                   )}
+                  {active && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[1.5px] bg-foreground rounded-full"
+                    />
+                  )}
                 </button>
               );
             })}
           </nav>
 
-          {/* Zone 3: Compact Mode Switch + Help + Theme */}
+          {/* Zone 3: Upload Action + Monochrome Network Switch + Help + Theme */}
           <div className="flex items-center gap-2 shrink-0">
+            <Button
+              type="button"
+              variant={activeScreen === 'settings' ? 'monochrome' : 'outline'}
+              size="sm"
+              className="hidden sm:inline-flex h-8 px-3 rounded-full text-xs whitespace-nowrap shrink-0"
+              onClick={() => onChangeScreen('settings')}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              <span>Upload</span>
+              {documentsCount > 0 && (
+                <span className="font-mono text-[11px] tabular-nums opacity-75">
+                  {documentsCount}
+                </span>
+              )}
+            </Button>
+
             <div
               role="group"
               aria-label="Network mode switch"
-              className={cn(
-                'inline-flex items-center rounded-md border p-0.5 transition-colors',
-                networkMode === 'LIVE_OSV'
-                  ? 'border-emerald-300 dark:border-emerald-500/50 bg-emerald-50/70 dark:bg-emerald-950/30'
-                  : 'border-amber-300 dark:border-amber-500/50 bg-amber-50/70 dark:bg-amber-950/30'
-              )}
+              className="inline-flex items-center rounded-full border border-border bg-muted/70 p-0.5"
             >
               <button
                 type="button"
                 aria-pressed={networkMode === 'LIVE_OSV'}
                 onClick={() => onChangeNetworkMode('LIVE_OSV')}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer',
                   networkMode === 'LIVE_OSV'
-                    ? 'bg-emerald-600 text-white shadow-xs'
+                    ? 'bg-card text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
-                <Radio className="h-3 w-3" />
+                <Radio
+                  className={cn(
+                    'h-3 w-3',
+                    networkMode === 'LIVE_OSV'
+                      ? 'text-emerald-600 dark:text-emerald-400'
+                      : 'text-muted-foreground'
+                  )}
+                />
                 <span>Live</span>
               </button>
               <button
@@ -224,55 +259,67 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
                 aria-pressed={networkMode === 'AIR_GAPPED'}
                 onClick={() => onChangeNetworkMode('AIR_GAPPED')}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                  'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer',
                   networkMode === 'AIR_GAPPED'
-                    ? 'bg-amber-600 text-white shadow-xs'
+                    ? 'bg-card text-foreground shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 )}
               >
-                <WifiOff className="h-3 w-3" />
+                <WifiOff
+                  className={cn(
+                    'h-3 w-3',
+                    networkMode === 'AIR_GAPPED'
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-muted-foreground'
+                  )}
+                />
                 <span>Air-Gap</span>
               </button>
             </div>
 
             <Button
               type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 px-2.5 text-xs whitespace-nowrap shrink-0"
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-full shrink-0"
               onClick={() => onOpenHelp('guide')}
+              title="Help, FAQ & Verification"
+              aria-label="Help, FAQ and Verification"
             >
-              <HelpCircle className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400" />
-              <span className="hidden sm:inline">Help &amp; FAQ</span>
+              <HelpCircle className="h-4 w-4" />
             </Button>
 
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               size="icon"
+              className="h-8 w-8 rounded-full shrink-0"
               onClick={onToggleTheme}
               title={themeMode === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
               aria-label={themeMode === 'light' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
             >
               {themeMode === 'light' ? (
-                <Moon className="h-3.5 w-3.5 text-muted-foreground" />
+                <Moon className="h-4 w-4" />
               ) : (
-                <Sun className="h-3.5 w-3.5 text-amber-400" />
+                <Sun className="h-4 w-4 text-amber-400" />
               )}
             </Button>
           </div>
         </div>
       </header>
 
-      {/* Non-Sticky Workspace Utility Bar: Mobile Nav + Role Persona + Live/Air-Gap Telemetry & Refresh Controls */}
-      <div className="border-b border-border bg-muted/35">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-3">
-          {/* Mobile Navigation Pills (only visible below md) */}
+      {/* Secondary Workspace Context Strip: hidden on Desktop Home for calm editorial framing */}
+      <div className={cn('border-b border-border/75 bg-muted/40', isHome && 'lg:hidden')}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2.5">
+          {/* Tablet & Mobile Page Links (visible below lg) */}
           <nav
             aria-label="Mobile workspace navigation"
-            className="flex md:hidden items-center gap-1 w-full pb-1.5 border-b border-border/70 overflow-x-auto"
+            className={cn(
+              'flex lg:hidden items-center gap-1 w-full overflow-x-auto',
+              !isHome && 'pb-1.5 border-b border-border/70'
+            )}
           >
-            {navItems.map((item) => {
+            {mobileNavItems.map((item) => {
               const Icon = item.icon;
               const active = activeScreen === item.id;
               return (
@@ -282,9 +329,9 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
                   aria-current={active ? 'page' : undefined}
                   onClick={() => onChangeScreen(item.id)}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer',
+                    'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer transition-colors',
                     active
-                      ? 'bg-card text-foreground border border-border'
+                      ? 'bg-foreground text-background'
                       : 'text-muted-foreground hover:text-foreground'
                   )}
                 >
@@ -295,159 +342,124 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
             })}
           </nav>
 
-          {/* Left: Role Persona Segmented Control */}
-          <div className="flex items-center gap-2.5 min-w-0 max-w-full">
-            <span className="text-[11px] font-medium text-muted-foreground hidden md:inline shrink-0">
-              Profile:
-            </span>
-            <div
-              role="group"
-              aria-label="Workspace role profile"
-              className="hidden md:inline-flex items-center rounded-md border border-border bg-card p-0.5 max-w-full overflow-x-auto"
-            >
-              {ROLE_OPTIONS.map((role) => {
-                const Icon = role.icon;
-                const active = userRole === role.id;
-                return (
-                  <button
-                    key={role.id}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => onChangeRole(role.id)}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer',
-                      active
-                        ? 'bg-muted text-foreground'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    <Icon
-                      className={cn(
-                        'h-3.5 w-3.5',
-                        active ? 'text-blue-600 dark:text-blue-400' : 'text-muted-foreground'
-                      )}
-                    />
-                    <span>{role.label}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="md:hidden w-40">
-              <Select value={userRole} onValueChange={(v) => onChangeRole(v as UserRole)}>
-                <SelectTrigger className="h-7 text-xs bg-card" aria-label="Select role profile">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ROLE_OPTIONS.map((r) => (
-                    <SelectItem key={r.id} value={r.id}>
-                      {r.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Right: Live Feed Status + Refresh Frequency + Test Button */}
-          <div className="flex flex-wrap items-center gap-2.5 text-xs min-w-0">
-            <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
-              {networkMode === 'LIVE_OSV' ? (
-                <>
-                  <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                    Live Intel
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="font-mono tabular-nums">
-                    {radarStatuses.length > 0
-                      ? radarStatuses
-                          .map(
-                            (st) =>
-                              `${st.source}: ${
-                                st.state === 'live'
-                                  ? 'Live'
-                                  : st.state === 'cached'
-                                  ? 'Cached'
-                                  : 'Snapshot'
-                              }`
-                          )
-                          .join(' · ')
-                      : 'Connecting feeds...'}
-                  </span>
-                  {radarLastSyncedAt && (
-                    <span className="hidden xl:inline font-mono tabular-nums">
-                      ({liveFeedCount > 0 ? 'Verified' : 'Synced'}{' '}
-                      {new Date(radarLastSyncedAt).toLocaleTimeString()})
-                    </span>
-                  )}
-                </>
-              ) : (
-                <>
-                  <span className="font-semibold text-amber-700 dark:text-amber-400">
-                    Air-Gap Active
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">
-                    Offline snapshots only ({blockedAuditCount} blocked)
-                  </span>
-                </>
-              )}
-            </div>
-
-            <div className="flex items-center gap-1.5 shrink-0">
-              <div className="w-28">
-                <Select
-                  value={String(refreshIntervalMinutes)}
-                  onValueChange={(v) =>
-                    onChangeRefreshInterval(Number(v) as RefreshIntervalMinutes)
-                  }
-                  disabled={networkMode === 'AIR_GAPPED'}
+          {/* Workspace Context Bar (only on non-Home screens) */}
+          {!isHome && (
+            <>
+              <div className="flex items-center gap-2.5 min-w-0 max-w-full">
+                <span className="text-[11px] font-medium text-muted-foreground hidden md:inline shrink-0">
+                  Profile
+                </span>
+                <div
+                  role="group"
+                  aria-label="Workspace role profile"
+                  className="hidden md:inline-flex items-center rounded-full border border-border bg-card p-0.5 max-w-full overflow-x-auto"
                 >
-                  <SelectTrigger
-                    className="h-7 text-[11px] bg-card px-2"
-                    aria-label="Live feed refresh interval"
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="0">Manual Only</SelectItem>
-                    <SelectItem value="5">Every 5 mins</SelectItem>
-                    <SelectItem value="15">Every 15 mins</SelectItem>
-                    <SelectItem value="30">Every 30 mins</SelectItem>
-                  </SelectContent>
-                </Select>
+                  {ROLE_OPTIONS.map((role) => {
+                    const Icon = role.icon;
+                    const active = userRole === role.id;
+                    return (
+                      <button
+                        key={role.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onChangeRole(role.id)}
+                        className={cn(
+                          'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer',
+                          active
+                            ? 'bg-foreground text-background'
+                            : 'text-muted-foreground hover:text-foreground'
+                        )}
+                      >
+                        <Icon className="h-3 w-3" />
+                        <span>{role.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="md:hidden w-40">
+                  <Select value={userRole} onValueChange={(v) => onChangeRole(v as UserRole)}>
+                    <SelectTrigger className="h-7 text-xs bg-card" aria-label="Select role profile">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {ROLE_OPTIONS.map((r) => (
+                        <SelectItem key={r.id} value={r.id}>
+                          {r.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
-              {networkMode === 'LIVE_OSV' && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={isRadarSyncing}
-                  onClick={onRefreshRadarNow}
-                  className="h-7 px-2 text-[11px] bg-card font-mono tabular-nums whitespace-nowrap shrink-0"
-                  title="Sync live feeds now"
-                >
-                  <RefreshCw className={cn('h-3 w-3', isRadarSyncing && 'animate-spin')} />
-                  <span>
-                    {refreshIntervalMinutes > 0
-                      ? formatCountdown(countdownSeconds)
-                      : 'Sync Now'}
-                  </span>
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-2 text-xs min-w-0">
+                <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
+                  {networkMode === 'LIVE_OSV' ? (
+                    <>
+                      <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                        Live Intel
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        {liveFeedCount > 0
+                          ? `${liveFeedCount}/${radarStatuses.length} feeds live`
+                          : radarStatuses.length > 0
+                          ? 'Cached'
+                          : 'Connecting...'}
+                      </span>
+                      {radarLastSyncedAt && (
+                        <span className="hidden xl:inline font-mono tabular-nums">
+                          {new Date(radarLastSyncedAt).toLocaleTimeString()}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-medium text-amber-700 dark:text-amber-400">
+                        Air-Gap Active
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        Local only ({blockedAuditCount} blocked)
+                      </span>
+                    </>
+                  )}
+                </div>
 
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 px-2 text-[11px] bg-card whitespace-nowrap shrink-0"
-                onClick={() => onOpenHelp('selftest')}
-              >
-                <FlaskConical className="h-3 w-3 text-blue-600 dark:text-blue-400" />
-                <span>Test Mode</span>
-              </Button>
-            </div>
-          </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {networkMode === 'LIVE_OSV' && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={isRadarSyncing}
+                      onClick={onRefreshRadarNow}
+                      className="h-7 px-2.5 rounded-full text-[11px] bg-card font-mono tabular-nums whitespace-nowrap shrink-0"
+                      title="Sync live feeds now"
+                    >
+                      <RefreshCw className={cn('h-3 w-3', isRadarSyncing && 'animate-spin')} />
+                      <span>
+                        {refreshIntervalMinutes > 0
+                          ? formatCountdown(countdownSeconds)
+                          : 'Sync'}
+                      </span>
+                    </Button>
+                  )}
+
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 rounded-full text-[11px] bg-card whitespace-nowrap shrink-0"
+                    onClick={() => onOpenHelp('selftest')}
+                  >
+                    <FlaskConical className="h-3 w-3 text-primary" />
+                    <span>Verify</span>
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </div>
     </>

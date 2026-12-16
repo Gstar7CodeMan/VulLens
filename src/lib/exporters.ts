@@ -567,6 +567,8 @@ export function exportCycloneDxSbomVex(
         return 'deb';
       case 'Alpine':
         return 'apk';
+      case 'Cloud / IaC':
+        return 'generic';
     }
   };
 

@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.1.0",
   "ecosystem": "Maven",
   "language": "java-spring",
   "rules": [
@@ -26,6 +26,13 @@
         "filename": "pom.xml",
         "before": "<log4j2.version>2.14.1</log4j2.version>",
         "after": "<log4j2.version>2.23.1</log4j2.version>"
+      },
+      "securityVerification": {
+        "toolLabel": "Burp Repeater / Local Staging Test",
+        "attackerVector": "Injects template lookup markers inside logged HTTP headers (User-Agent, X-Api-Version, X-Forwarded-For) to trigger outbound DNS/LDAP resolution.",
+        "safeVerificationTest": "POST /api/v1/webhooks/stripe HTTP/1.1\nHost: localhost:8080\nContent-Type: application/json\nX-Api-Version: ${env:SAFE_CANARY_TEST}\n\n{\"event\":\"ping\"}",
+        "expectedHardenedResult": "Header fails the YYYY-MM-DD allowlist and logs literally as version=invalid; zero expression expansion and zero outbound DNS/LDAP traffic.",
+        "defensePrinciple": "Patch log4j-core >= 2.17.1+ (lookups disabled by default) AND enforce strict allowlist validation + parameterized log arguments."
       }
     },
     {
@@ -51,6 +58,13 @@
         "filename": "pom.xml",
         "before": "<snakeyaml.version>1.33</snakeyaml.version>",
         "after": "<snakeyaml.version>2.2</snakeyaml.version>"
+      },
+      "securityVerification": {
+        "toolLabel": "Burp Repeater / Local Staging Test",
+        "attackerVector": "Sends YAML documents containing custom class tags (!!java.net.URL or gadget classes) or alias bombs to endpoints accepting YAML configs.",
+        "safeVerificationTest": "POST /api/v1/policies/validate HTTP/1.1\nHost: localhost:8080\nContent-Type: text/yaml\n\npolicy: !!java.lang.String \"canary-tag-check\"",
+        "expectedHardenedResult": "HTTP 400 Bad Request with ConstructorException/TagInspector rejection — custom !!java.* type tags are refused before instantiation.",
+        "defensePrinciple": "Never deserialize untrusted polymorphic types; bind SnakeYAML to SafeConstructor with explicit nesting and alias limits."
       }
     },
     {
@@ -76,6 +90,13 @@
         "filename": "pom.xml",
         "before": "<spring-security.version>5.6.3</spring-security.version>",
         "after": "<spring-security.version>6.2.4</spring-security.version>"
+      },
+      "securityVerification": {
+        "toolLabel": "Burp Repeater / OWASP ZAP Auth Check",
+        "attackerVector": "Appends URL-encoded control characters (%0a, %0d), trailing slashes, or semicolon path parameters to slip past regex route matchers.",
+        "safeVerificationTest": "GET /admin/metrics%0a HTTP/1.1\nHost: localhost:8080\nAccept: application/json",
+        "expectedHardenedResult": "HTTP 400 (StrictHttpFirewall rejection) or HTTP 401/403 Unauthorized — never HTTP 200 without a valid ADMIN session.",
+        "defensePrinciple": "Default-deny (.anyRequest().authenticated()) with PathPattern matchers and Spring's StrictHttpFirewall enabled."
       }
     },
     {
@@ -100,6 +121,13 @@
         "filename": "pom.xml",
         "before": "<commons-text.version>1.9</commons-text.version>",
         "after": "<commons-text.version>1.12.0</commons-text.version>"
+      },
+      "securityVerification": {
+        "toolLabel": "Burp Repeater / Local Staging Test",
+        "attackerVector": "Submits ${prefix:value} lookup syntax in customizable notification banners, subject lines, or search fields to invoke script/url/dns lookups.",
+        "safeVerificationTest": "POST /api/v1/templates/preview HTTP/1.1\nHost: localhost:8080\nContent-Type: application/json\n\n{\"banner\":\"Hello ${base64Decoder:SGVsbG8=}\"}",
+        "expectedHardenedResult": "Rendered output preserves the literal string \"Hello ${base64Decoder:SGVsbG8=}\" with zero prefix evaluation.",
+        "defensePrinciple": "Bind template engines strictly to an explicit allowlisted key-value map and disable recursive variable substitution."
       }
     },
     {
@@ -124,6 +152,13 @@
         "filename": "pom.xml",
         "before": "<jackson.version>2.13.4</jackson.version>",
         "after": "<jackson.version>2.17.1</jackson.version>"
+      },
+      "securityVerification": {
+        "toolLabel": "Burp Repeater / Parameterized Query Check",
+        "attackerVector": "Injects quote delimiters and boolean clauses into query parameters (status, sortBy, tenantId) to alter SQL logic or trigger verbose SQL errors.",
+        "safeVerificationTest": "GET /api/v1/invoices?status=PAID%27 HTTP/1.1\nHost: localhost:8080\nAuthorization: Bearer <local-test-token>",
+        "expectedHardenedResult": "Returns HTTP 200 with an empty array [] (or HTTP 400 enum validation error) — zero SQL syntax errors and zero extra rows returned.",
+        "defensePrinciple": "Separate SQL syntax from data using prepared statements/named bind variables and strict enum validation."
       }
     }
   ]

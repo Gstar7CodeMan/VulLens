@@ -1,8 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Check, Search } from 'lucide-react';
+import { Check, CheckCircle2, Search, ShieldCheck, Terminal } from 'lucide-react';
 import { Input } from '@/src/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
-import { ManifestUpgradeDiff, SideBySideCodeDiff } from '@/src/components/CodeDiffView';
+import {
+  CopyButton,
+  ManifestUpgradeDiff,
+  SideBySideCodeDiff,
+} from '@/src/components/CodeDiffView';
 import { OWASP_CATEGORIES, SECURE_CODING_RULES } from '@/src/rules';
 import type { SecureCodingRule } from '@/src/types/vulnlens';
 import { cn } from '@/src/lib/utils';
@@ -13,7 +17,7 @@ interface OwaspComparatorViewProps {
 
 export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps) {
   const [activeTab, setActiveTab] = useState<
-    'java-spring' | 'typescript-node' | 'python-api' | 'dockerfile' | 'owasp-map'
+    'java-spring' | 'typescript-node' | 'python-api' | 'dockerfile' | 'cloud-iac' | 'owasp-map'
   >('java-spring');
   const [selectedRuleId, setSelectedRuleId] = useState<string>(SECURE_CODING_RULES[0]?.id || '');
   const [search, setSearch] = useState('');
@@ -55,14 +59,19 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          Secure Code Fixes &amp; OWASP Top 10:2021
-        </h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          Side-by-side vulnerable vs. remediated patterns loaded from modular JSON rule packs in{' '}
-          <span className="font-mono text-foreground">src/rules/</span>.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            Secure Code Fixes &amp; Defensive Verification
+          </h1>
+          <p className="text-xs text-muted-foreground mt-1">
+            Side-by-side vulnerable vs. hardened code patterns, OWASP Top 10:2021 mappings, and
+            benign Burp Repeater / staging checks to confirm every fix blocks the attack class.
+          </p>
+        </div>
+        <span className="font-mono text-[11px] tabular-nums text-muted-foreground shrink-0">
+          {SECURE_CODING_RULES.length} verified rules · 5 stacks
+        </span>
       </div>
 
       <Tabs
@@ -84,6 +93,7 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
               <TabsTrigger value="typescript-node">TypeScript / Node</TabsTrigger>
               <TabsTrigger value="python-api">Python API</TabsTrigger>
               <TabsTrigger value="dockerfile">Dockerfile</TabsTrigger>
+              <TabsTrigger value="cloud-iac">Cloud / IaC</TabsTrigger>
               <TabsTrigger value="owasp-map">OWASP Top 10 Matrix</TabsTrigger>
             </TabsList>
           </div>
@@ -103,7 +113,7 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
         </div>
 
         {/* Code Comparator Tabs */}
-        {(['java-spring', 'typescript-node', 'python-api', 'dockerfile'] as const).map((langTab) => (
+        {(['java-spring', 'typescript-node', 'python-api', 'dockerfile', 'cloud-iac'] as const).map((langTab) => (
           <TabsContent key={langTab} value={langTab}>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               {/* Left Rule Selector List */}
@@ -128,10 +138,10 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
                         type="button"
                         onClick={() => setSelectedRuleId(rule.id)}
                         className={cn(
-                          'w-full text-left px-4 py-3.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none',
+                          'w-full text-left px-4 py-3.5 transition-colors duration-150 cursor-pointer focus-visible:outline-none border-l-2',
                           isSelected
-                            ? 'bg-blue-50 dark:bg-blue-500/10 text-foreground'
-                            : 'hover:bg-muted/60 text-foreground/85'
+                            ? 'border-l-blue-600 dark:border-l-blue-400 bg-blue-50/80 dark:bg-blue-500/10 text-foreground'
+                            : 'border-l-transparent hover:bg-muted/60 text-foreground/85'
                         )}
                       >
                         <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -172,21 +182,23 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
                         <span className="font-mono text-blue-700 dark:text-blue-400 font-semibold">
                           {activeRule.owaspId}
                         </span>
-                        <span>·</span>
+                        <span aria-hidden="true">·</span>
                         <span className="font-mono text-foreground">{activeRule.cweId}</span>
-                        <span>·</span>
+                        <span aria-hidden="true">·</span>
                         <span>{activeRule.framework}</span>
-                        <span>·</span>
+                        <span aria-hidden="true">·</span>
                         <span className="font-mono text-foreground/85">
                           {activeRule.relatedCves.join(', ')}
                         </span>
                       </div>
-                      <h2 className="text-base font-semibold text-foreground">{activeRule.title}</h2>
+                      <h2 className="text-base font-semibold tracking-tight text-foreground">
+                        {activeRule.title}
+                      </h2>
                       <p className="text-xs text-muted-foreground leading-relaxed">
                         {activeRule.summary}
                       </p>
-                      <div className="text-xs text-muted-foreground pt-1">
-                        <span className="text-foreground font-medium">Risk Impact: </span>
+                      <div className="text-xs text-muted-foreground pt-2.5 border-t border-border/70">
+                        <span className="text-foreground font-medium">Business &amp; Security Impact: </span>
                         {activeRule.impact}
                       </div>
                     </div>
@@ -207,9 +219,83 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
                             ? 'xml'
                             : activeRule.manifestUpgrade.filename.endsWith('.json')
                             ? 'json'
+                            : activeRule.manifestUpgrade.filename.endsWith('.txt') ||
+                              activeRule.manifestUpgrade.filename.endsWith('.mod')
+                            ? 'text'
                             : 'dockerfile'
                         }
                       />
+                    )}
+
+                    {/* Defensive Verification Playbook (Burp Repeater / OWASP ZAP / Staging Check) */}
+                    {activeRule.securityVerification && (
+                      <div className="rounded-lg border border-border bg-card overflow-hidden">
+                        <div className="px-4 py-3 border-b border-border bg-muted/35 flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            <h3 className="text-xs font-semibold text-foreground">
+                              Defensive Verification Playbook
+                            </h3>
+                          </div>
+                          <span className="font-mono text-[11px] text-muted-foreground">
+                            {activeRule.securityVerification.toolLabel}
+                          </span>
+                        </div>
+
+                        <div className="p-4 space-y-4">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                            <div className="space-y-1">
+                              <div className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
+                                What Attackers Probe
+                              </div>
+                              <p className="text-foreground/90 leading-relaxed">
+                                {activeRule.securityVerification.attackerVector}
+                              </p>
+                            </div>
+                            <div className="space-y-1">
+                              <div className="text-[11px] font-medium text-muted-foreground uppercase tracking-wide">
+                                Defense-in-Depth Principle
+                              </div>
+                              <p className="text-foreground/90 leading-relaxed">
+                                {activeRule.securityVerification.defensePrinciple}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="rounded-md border border-border bg-muted/30 overflow-hidden">
+                            <div className="px-3 py-2 border-b border-border/70 flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                                <Terminal className="h-3.5 w-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                                <span>Benign Staging Regression Test</span>
+                              </div>
+                              <CopyButton
+                                text={activeRule.securityVerification.safeVerificationTest}
+                                label="Copy Test"
+                              />
+                            </div>
+                            <pre className="p-3 text-xs font-mono text-foreground overflow-x-auto leading-relaxed">
+                              {activeRule.securityVerification.safeVerificationTest}
+                            </pre>
+                          </div>
+
+                          <div className="rounded-md border border-emerald-200 dark:border-emerald-500/30 bg-emerald-50/70 dark:bg-emerald-950/20 px-3.5 py-2.5 flex items-start gap-2 text-xs">
+                            <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                            <div>
+                              <span className="font-semibold text-emerald-800 dark:text-emerald-300">
+                                Expected Hardened Result:{' '}
+                              </span>
+                              <span className="text-emerald-900/90 dark:text-emerald-100/90 leading-relaxed">
+                                {activeRule.securityVerification.expectedHardenedResult}
+                              </span>
+                            </div>
+                          </div>
+
+                          <p className="text-[11px] text-muted-foreground">
+                            Run verification requests strictly against your own local or authorized
+                            staging environment to confirm your fix rejects the attack vector.
+                          </p>
+                        </div>
+                      </div>
                     )}
 
                     <div className="rounded-lg border border-border bg-card p-4 space-y-2.5">

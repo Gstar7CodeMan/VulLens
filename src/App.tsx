@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
+import { HomeLandingView } from '@/src/components/HomeLandingView';
 import { RoleWorkbenchView } from '@/src/components/RoleWorkbenchView';
 import { WorkspaceHeader } from '@/src/components/WorkspaceHeader';
 import { Button } from '@/src/components/ui/button';
@@ -17,9 +18,16 @@ import type { AdvisorLookupRequest } from '@/src/components/workbench/LibraryVer
 import { useVulnLensWorkspace } from '@/src/hooks/useVulnLensWorkspace';
 import type { RegistryEcosystem } from '@/src/lib/package-registry';
 import { cn } from '@/src/lib/utils';
+import { SECURE_CODING_RULES } from '@/src/rules';
 import type { CorrelatedFinding, RadarVulnerability } from '@/src/types/vulnlens';
 
-// Code-split secondary screens and heavy drawers per react-frontend skill
+// Code-split dedicated pages and heavy drawers
+const ThreatRadarPage = lazy(() =>
+  import('@/src/components/ThreatRadarPage').then((m) => ({ default: m.ThreatRadarPage }))
+);
+const LibraryAdvisorPage = lazy(() =>
+  import('@/src/components/LibraryAdvisorPage').then((m) => ({ default: m.LibraryAdvisorPage }))
+);
 const OwaspComparatorView = lazy(() =>
   import('@/src/components/OwaspComparatorView').then((m) => ({ default: m.OwaspComparatorView }))
 );
@@ -51,7 +59,10 @@ export default function App() {
     CorrelatedFinding | RadarVulnerability | null
   >(null);
   const [comparatorRuleId, setComparatorRuleId] = useState<string | null>(null);
-  const [advisorLookupRequest, setAdvisorLookupRequest] = useState<AdvisorLookupRequest | null>(null);
+  const [advisorLookupRequest, setAdvisorLookupRequest] = useState<AdvisorLookupRequest | null>(
+    null
+  );
+  const [radarInitialQuery, setRadarInitialQuery] = useState<string>('');
   const [helpDialogOpen, setHelpDialogOpen] = useState(false);
   const [helpInitialTab, setHelpInitialTab] = useState<'guide' | 'selftest' | 'faq'>('guide');
   const [wipeDialogOpen, setWipeDialogOpen] = useState(false);
@@ -77,13 +88,12 @@ export default function App() {
             onChangeScreen={ws.setActiveScreen}
             onChangeRole={(role) => {
               ws.setUserRole(role);
-              if (ws.activeScreen !== 'overview') {
-                ws.setActiveScreen('overview');
+              if (ws.activeScreen !== 'repo') {
+                ws.setActiveScreen('repo');
               }
             }}
             onToggleTheme={ws.handleToggleTheme}
             onChangeNetworkMode={(m) => void ws.handleChangeNetworkMode(m)}
-            onChangeRefreshInterval={ws.handleChangeRefreshInterval}
             onRefreshRadarNow={ws.handleRefreshRadarNow}
             onOpenHelp={(tab) => {
               setHelpInitialTab(tab);
@@ -117,7 +127,30 @@ export default function App() {
                 </div>
               )}
 
-              {ws.activeScreen === 'overview' && (
+              {ws.activeScreen === 'home' && (
+                <HomeLandingView
+                  userRole={ws.userRole}
+                  networkMode={ws.networkMode}
+                  findingsCount={ws.findings.length}
+                  radarCount={ws.radarItems.length}
+                  rulesCount={SECURE_CODING_RULES.length}
+                  isScanning={ws.isScanning}
+                  onNavigateProfile={(role, screen) => {
+                    ws.setUserRole(role);
+                    ws.setActiveScreen(screen);
+                  }}
+                  onLoadSampleAndStart={() => {
+                    ws.setActiveScreen('repo');
+                    void ws.handleLoadSampleSandbox();
+                  }}
+                  onOpenVerification={() => {
+                    setHelpInitialTab('selftest');
+                    setHelpDialogOpen(true);
+                  }}
+                />
+              )}
+
+              {ws.activeScreen === 'repo' && (
                 <RoleWorkbenchView
                   userRole={ws.userRole}
                   packages={ws.packages}
@@ -129,29 +162,14 @@ export default function App() {
                   radarItems={ws.radarItems}
                   intelligenceSource={ws.intelligenceSource}
                   networkMode={ws.networkMode}
-                  refreshIntervalMinutes={ws.refreshIntervalMinutes}
-                  countdownSeconds={ws.countdownSeconds}
                   profiles={ws.allProfiles}
                   activeProfileId={ws.activeProfileId}
-                  isRadarSyncing={ws.isRadarSyncing}
                   radarLastSyncedAt={ws.radarLastSyncedAt}
                   radarStatuses={ws.radarStatuses}
-                  liveSearchResult={ws.liveSearchResult}
-                  isLiveSearching={ws.isLiveSearching}
-                  subViewRequest={ws.subViewRequest}
-                  advisorLookupRequest={advisorLookupRequest}
                   alertCvssThreshold={ws.alertCvssThreshold}
                   browserNotificationsEnabled={ws.browserNotificationsEnabled}
                   onChangeAlertCvssThreshold={ws.setAlertCvssThreshold}
                   onToggleBrowserNotifications={() => void ws.handleToggleBrowserNotifications()}
-                  onChangeIntelligenceSource={(src) => void ws.handleChangeIntelligenceSource(src)}
-                  onChangeRefreshInterval={ws.handleChangeRefreshInterval}
-                  onRefreshRadarNow={ws.handleRefreshRadarNow}
-                  onRunLiveGlobalSearch={(q, eco) => void ws.handleRunLiveGlobalSearch(q, eco)}
-                  onClearLiveSearch={ws.handleClearLiveSearch}
-                  onSelectProfile={ws.handleSelectProfile}
-                  onCreateProfile={ws.handleCreateProfile}
-                  onDeleteProfile={ws.handleDeleteProfile}
                   onSelectDetail={setSelectedDetail}
                   onOpenComparatorRule={(ruleId) => {
                     setComparatorRuleId(ruleId);
@@ -159,10 +177,56 @@ export default function App() {
                   }}
                   onLoadSampleSandbox={() => void ws.handleLoadSampleSandbox()}
                   onGoToUpload={() => ws.setActiveScreen('settings')}
+                  onNavigateScreen={ws.setActiveScreen}
                 />
               )}
 
               <Suspense fallback={<ViewFallback />}>
+                {ws.activeScreen === 'radar' && (
+                  <ThreatRadarPage
+                    radarItems={ws.radarItems}
+                    findings={ws.findings}
+                    packages={ws.packages}
+                    intelligenceSource={ws.intelligenceSource}
+                    networkMode={ws.networkMode}
+                    refreshIntervalMinutes={ws.refreshIntervalMinutes}
+                    countdownSeconds={ws.countdownSeconds}
+                    profiles={ws.allProfiles}
+                    activeProfileId={ws.activeProfileId}
+                    isRadarSyncing={ws.isRadarSyncing}
+                    radarLastSyncedAt={ws.radarLastSyncedAt}
+                    radarStatuses={ws.radarStatuses}
+                    liveSearchResult={ws.liveSearchResult}
+                    isLiveSearching={ws.isLiveSearching}
+                    initialSearchQuery={radarInitialQuery}
+                    onChangeIntelligenceSource={(src) =>
+                      void ws.handleChangeIntelligenceSource(src)
+                    }
+                    onChangeRefreshInterval={ws.handleChangeRefreshInterval}
+                    onRefreshRadarNow={ws.handleRefreshRadarNow}
+                    onRunLiveGlobalSearch={(q, eco) => void ws.handleRunLiveGlobalSearch(q, eco)}
+                    onClearLiveSearch={ws.handleClearLiveSearch}
+                    onSelectProfile={ws.handleSelectProfile}
+                    onCreateProfile={ws.handleCreateProfile}
+                    onDeleteProfile={ws.handleDeleteProfile}
+                    onSelectDetail={setSelectedDetail}
+                  />
+                )}
+
+                {ws.activeScreen === 'advisor' && (
+                  <LibraryAdvisorPage
+                    networkMode={ws.networkMode}
+                    packages={ws.packages}
+                    findings={ws.findings}
+                    initialLookup={advisorLookupRequest}
+                    onSearchGlobalCves={(pkgQuery) => {
+                      setRadarInitialQuery(pkgQuery);
+                      ws.setActiveScreen('radar');
+                      void ws.handleRunLiveGlobalSearch(pkgQuery, 'ALL');
+                    }}
+                  />
+                )}
+
                 {ws.activeScreen === 'fixes' && (
                   <OwaspComparatorView initialRuleId={comparatorRuleId} />
                 )}
@@ -191,10 +255,7 @@ export default function App() {
                         kev: ws.customKevCatalog,
                       })
                     }
-                    onGoToOverview={() => {
-                      ws.requestSubView('repo');
-                      ws.setActiveScreen('overview');
-                    }}
+                    onGoToOverview={() => ws.setActiveScreen('repo')}
                     onChangeNetworkMode={(m) => void ws.handleChangeNetworkMode(m)}
                     onUploadKevCatalog={ws.handleUploadKevCatalog}
                     onExportWorkspace={ws.handleExportWorkspace}
@@ -236,8 +297,7 @@ export default function App() {
                     seq: (prev?.seq ?? 0) + 1,
                   }));
                   setSelectedDetail(null);
-                  ws.requestSubView('advisor');
-                  ws.setActiveScreen('overview');
+                  ws.setActiveScreen('advisor');
                 }}
               />
             )}

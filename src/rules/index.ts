@@ -3,6 +3,7 @@ import javaSpringRaw from './java-spring.json';
 import typescriptNodeRaw from './typescript-node.json';
 import pythonApiRaw from './python-api.json';
 import dockerfileRaw from './dockerfile.json';
+import cloudIacRaw from './cloud-iac.json';
 import type { OwaspCategoryMapping, SecureCodingRule } from '@/src/types/vulnlens';
 
 export const OWASP_CATEGORIES: OwaspCategoryMapping[] = owaspMapRaw.categories as OwaspCategoryMapping[];
@@ -12,6 +13,7 @@ export const SECURE_CODING_RULES: SecureCodingRule[] = [
   ...(typescriptNodeRaw.rules as SecureCodingRule[]),
   ...(pythonApiRaw.rules as SecureCodingRule[]),
   ...(dockerfileRaw.rules as SecureCodingRule[]),
+  ...(cloudIacRaw.rules as SecureCodingRule[]),
 ];
 
 const OWASP_ASVS_MAP: Record<string, string> = {
@@ -90,6 +92,8 @@ export function findMatchingRule(params: {
       ? 'python-api'
       : params.ecosystem === 'Docker'
       ? 'dockerfile'
+      : params.ecosystem === 'Cloud / IaC'
+      ? 'cloud-iac'
       : undefined;
 
   if (cweSet.size > 0) {

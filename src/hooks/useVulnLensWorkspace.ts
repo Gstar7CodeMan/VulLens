@@ -48,7 +48,7 @@ import type {
   WorkspaceSnapshot,
 } from '@/src/types/vulnlens';
 
-export type ActiveScreen = 'overview' | 'fixes' | 'settings';
+export type ActiveScreen = 'home' | 'repo' | 'radar' | 'advisor' | 'fixes' | 'settings';
 export type WorkbenchSubView = 'repo' | 'radar' | 'advisor';
 
 export interface SubViewRequest {
@@ -62,10 +62,11 @@ export interface BannerMessage {
 }
 
 export function useVulnLensWorkspace() {
-  const [activeScreen, setActiveScreen] = useState<ActiveScreen>('overview');
+  const [activeScreen, setActiveScreen] = useState<ActiveScreen>('home');
   const [subViewRequest, setSubViewRequest] = useState<SubViewRequest | undefined>(undefined);
   const requestSubView = useCallback((view: WorkbenchSubView) => {
     setSubViewRequest((prev) => ({ view, seq: (prev?.seq ?? 0) + 1 }));
+    setActiveScreen(view);
   }, []);
   const [userRole, setUserRole] = useState<UserRole>('dev');
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
@@ -595,9 +596,9 @@ export function useVulnLensWorkspace() {
         const res = parseSingleDocument(sf.filename, sf.content, sf.fileType);
         if (res.ok) sampleDocs.push(res.value.doc);
       }
-      // Switch immediately to Overview -> Repo & VIT Queue before async live enrichment
+      // Switch immediately to the dedicated Repo Queue page before async live enrichment
       requestSubView('repo');
-      setActiveScreen('overview');
+      setActiveScreen('repo');
       setBannerMessage({
         tone: 'success',
         text: 'Loaded Enterprise Sample Repo (pom.xml, package.json, requirements.txt, Dockerfile, ServiceNow VIT CSV, JFrog Xray JSON) locally.',
@@ -712,7 +713,7 @@ export function useVulnLensWorkspace() {
       setTriageNotes(parsed.triageNotes || {});
       setCustomKevCatalog(parsed.customKevCatalog || null);
       requestSubView('repo');
-      setActiveScreen('overview');
+      setActiveScreen('repo');
       setBannerMessage({
         tone: 'success',
         text: `Imported workspace (${(parsed.documents || []).length} sources, ${(parsed.findings || []).length} findings) into IndexedDB.`,

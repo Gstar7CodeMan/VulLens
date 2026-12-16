@@ -529,7 +529,7 @@ export function FindingDetailDrawer({
 
           {/* Code Remediation Preview */}
           {matchedRule && (
-            <section className="space-y-2.5">
+            <section className="space-y-3">
               <h3 className="text-xs font-semibold text-foreground">
                 Secure Coding Remediation ({matchedRule.framework})
               </h3>
@@ -539,6 +539,38 @@ export function FindingDetailDrawer({
                 language={matchedRule.language}
                 compact
               />
+              {matchedRule.securityVerification && (
+                <div className="rounded-lg border border-border bg-muted/30 overflow-hidden">
+                  <div className="px-3.5 py-2 border-b border-border/70 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-foreground">
+                      Verify Your Fix ·{' '}
+                      <span className="font-normal text-muted-foreground">
+                        {matchedRule.securityVerification.toolLabel}
+                      </span>
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <CopyButton
+                        text={matchedRule.securityVerification.safeVerificationTest}
+                        label="Copy Test"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => onOpenComparatorRule(matchedRule.id)}
+                        className="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+                      >
+                        Full Playbook
+                      </button>
+                    </div>
+                  </div>
+                  <pre className="px-3.5 py-2.5 text-[11px] font-mono text-foreground overflow-x-auto leading-relaxed bg-card">
+                    {matchedRule.securityVerification.safeVerificationTest}
+                  </pre>
+                  <div className="px-3.5 py-2 border-t border-border/70 text-[11px] text-emerald-700 dark:text-emerald-400 leading-relaxed">
+                    <span className="font-semibold">Expected hardened result: </span>
+                    {matchedRule.securityVerification.expectedHardenedResult}
+                  </div>
+                </div>
+              )}
             </section>
           )}
 

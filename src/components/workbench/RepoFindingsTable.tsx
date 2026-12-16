@@ -485,7 +485,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
                         onClick={() => toggleSort('age')}
                         className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                       >
-                        <span>SLA &amp; Age</span>
+                        <span>First Found &amp; Age</span>
                         {renderSortIcon('age')}
                       </button>
                     </th>
@@ -548,6 +548,12 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
                   const agingCell = (
                     <td className="py-3 px-4 align-top whitespace-nowrap font-mono tabular-nums">
                       <div className="flex items-center gap-1.5">
+                        <span className="font-medium text-foreground">
+                          {f.firstFoundAt || 'Today'}
+                        </span>
+                        <span className="text-muted-foreground" aria-hidden="true">
+                          ·
+                        </span>
                         <span
                           className={cn(
                             'font-semibold',
@@ -555,24 +561,24 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
                               ? 'text-rose-700 dark:text-rose-400'
                               : isAged
                               ? 'text-amber-700 dark:text-amber-400'
-                              : 'text-foreground'
+                              : 'text-muted-foreground'
                           )}
                         >
                           {agingDays}d
                         </span>
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-muted-foreground flex items-center gap-1.5">
+                        <span>{f.firstFoundSource || 'Local Scan'}</span>
                         {slaOverdue && (
-                          <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-400">
+                          <span className="font-semibold text-rose-700 dark:text-rose-400">
                             · Overdue {Math.abs(f.slaDaysRemaining!)}d
                           </span>
                         )}
                         {slaSoon && (
-                          <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                          <span className="font-semibold text-amber-700 dark:text-amber-400">
                             · Due {f.slaDaysRemaining}d
                           </span>
                         )}
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-muted-foreground">
-                        {f.firstFoundAt || 'Today'} · {f.firstFoundSource || 'Local Scan'}
                       </div>
                     </td>
                   );

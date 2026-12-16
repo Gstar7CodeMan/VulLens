@@ -4,27 +4,29 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/src/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-md text-xs font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50 cursor-pointer',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 rounded-lg text-xs font-medium tracking-[-0.005em] transition-all duration-150 active:scale-[0.985] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-1 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-45 cursor-pointer',
   {
     variants: {
       variant: {
         default:
-          'bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-500 dark:hover:bg-blue-400 font-semibold shadow-xs',
+          'bg-primary text-primary-foreground hover:bg-primary/90 font-semibold shadow-xs',
+        monochrome:
+          'bg-foreground text-background hover:opacity-90 font-medium shadow-xs',
         destructive:
-          'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/40 dark:hover:bg-rose-500/25',
+          'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/35 dark:hover:bg-rose-500/25',
         outline:
-          'border border-border bg-card text-foreground hover:bg-muted',
+          'border border-border bg-card text-foreground hover:bg-muted/80 hover:border-foreground/20',
         secondary:
-          'bg-secondary text-secondary-foreground hover:bg-slate-200/80 dark:hover:bg-slate-800 border border-border',
+          'bg-secondary text-secondary-foreground hover:bg-accent border border-border',
         ghost:
-          'text-muted-foreground hover:bg-muted hover:text-foreground',
+          'text-muted-foreground hover:bg-muted/80 hover:text-foreground',
         emerald:
           'bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/35',
       },
       size: {
         default: 'h-9 px-4 py-2',
         sm: 'h-8 px-3 py-1.5 text-xs',
-        lg: 'h-10 px-5 py-2.5 text-sm',
+        lg: 'h-11 px-6 py-2.5 text-sm',
         icon: 'h-8 w-8 p-0',
       },
     },

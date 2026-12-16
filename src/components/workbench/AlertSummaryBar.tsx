@@ -2,9 +2,7 @@ import React, { useMemo } from 'react';
 import {
   Bell,
   BellOff,
-  FileDown,
   FileText,
-  Loader2,
   Mail,
   ShieldAlert,
   ShieldCheck,
@@ -31,8 +29,6 @@ interface AlertSummaryBarProps {
   readonly triageNotes: Record<string, TriageNote>;
   readonly alertCvssThreshold: number;
   readonly browserNotificationsEnabled: boolean;
-  readonly isExportingPdf?: boolean;
-  readonly onExportExecutivePdf?: () => void;
   readonly onChangeAlertCvssThreshold: (threshold: number) => void;
   readonly onToggleBrowserNotifications: () => void;
 }
@@ -42,8 +38,6 @@ export const AlertSummaryBar = React.memo(function AlertSummaryBar({
   triageNotes,
   alertCvssThreshold,
   browserNotificationsEnabled,
-  isExportingPdf = false,
-  onExportExecutivePdf,
   onChangeAlertCvssThreshold,
   onToggleBrowserNotifications,
 }: AlertSummaryBarProps) {
@@ -72,7 +66,7 @@ export const AlertSummaryBar = React.memo(function AlertSummaryBar({
       role="status"
       aria-live="polite"
       className={cn(
-        'rounded-lg border px-4 py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3',
+        'rounded-lg border px-4 py-2.5 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5',
         hasAlerts
           ? 'border-rose-200 dark:border-rose-500/35 bg-rose-50/70 dark:bg-rose-950/25'
           : 'border-emerald-200 dark:border-emerald-500/35 bg-emerald-50/70 dark:bg-emerald-950/25'
@@ -90,8 +84,8 @@ export const AlertSummaryBar = React.memo(function AlertSummaryBar({
               ? `${highSeverityCount} finding${highSeverityCount === 1 ? '' : 's'} at or above CVSS ${alertCvssThreshold.toFixed(1)}`
               : `No findings above CVSS ${alertCvssThreshold.toFixed(1)}`}
           </span>
-          <span className="text-muted-foreground ml-1.5 hidden sm:inline">
-            · Export executive PDF/JSON report, draft an email, or enable browser notifications
+          <span className="text-muted-foreground ml-1.5 hidden md:inline">
+            · Copy threshold digest, draft an alert email, or toggle notifications
           </span>
         </div>
       </div>
@@ -112,24 +106,6 @@ export const AlertSummaryBar = React.memo(function AlertSummaryBar({
             </SelectContent>
           </Select>
         </div>
-
-        {onExportExecutivePdf && (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={isExportingPdf}
-            className="h-7 px-2.5 text-[11px] bg-card whitespace-nowrap shrink-0"
-            onClick={onExportExecutivePdf}
-          >
-            {isExportingPdf ? (
-              <Loader2 className="h-3 w-3 animate-spin text-rose-600 dark:text-rose-400" />
-            ) : (
-              <FileDown className="h-3 w-3 text-rose-600 dark:text-rose-400" />
-            )}
-            <span>{isExportingPdf ? 'Building PDF...' : 'Exec PDF'}</span>
-          </Button>
-        )}
 
         <Button
           type="button"
