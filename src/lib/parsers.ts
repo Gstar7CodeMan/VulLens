@@ -127,79 +127,87 @@ export function parsePomXml(content: string, filename = 'pom.xml'): ParsedPackag
   assertSafeXmlInput(content);
   const wasmResult = tryParsePomWithWasm(content, filename);
   if (wasmResult && wasmResult.length > 0) return wasmResult;
-  const packages: ParsedPackage[] = [];
-  const parser = new DOMParser();
-  const doc = parser.parseFromString(content, 'application/xml');
-  const parseError = doc.querySelector('parsererror');
-  if (parseError) {
-    // Regex fallback if malformed XML snippet was pasted
+  if (typeof DOMParser === 'undefined') {
     return parsePomRegexFallback(content, filename);
   }
-
-  const props = new Map<string, string>();
-  const projectVersion =
-    doc.querySelector(':scope > version')?.textContent?.trim() ||
-    doc.querySelector('project > version')?.textContent?.trim() ||
-    doc.querySelector('parent > version')?.textContent?.trim();
-  if (projectVersion) {
-    props.set('project.version', projectVersion);
-    props.set('pom.version', projectVersion);
-  }
-
-  const propNodes = doc.querySelectorAll('properties > *');
-  propNodes.forEach((node) => {
-    if (node.tagName && node.textContent) {
-      props.set(node.tagName.trim(), node.textContent.trim());
+  const packages: ParsedPackage[] = [];
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(content, 'application/xml');
+    const parseError = doc.querySelector('parsererror');
+    if (parseError) {
+      return parsePomRegexFallback(content, filename);
     }
-  });
 
-  const resolveProp = (val: string): { resolved: string; fromProp?: string } => {
-    let current = val.trim();
-    let fromProp: string | undefined;
-    for (let i = 0; i < 4; i++) {
-      const match = current.match(/\$\{([^}]+)\}/);
-      if (!match) break;
-      const key = match[1].trim();
-      const mapped = props.get(key);
-      if (mapped !== undefined) {
-        fromProp = fromProp || `\${${key}}`;
-        current = current.replace(match[0], mapped);
-      } else {
-        break;
+    const props = new Map<string, string>();
+    const projectVersion =
+      doc.querySelector('project > version')?.textContent?.trim() ||
+      doc.querySelector('parent > version')?.textContent?.trim();
+    if (projectVersion) {
+      props.set('project.version', projectVersion);
+      props.set('pom.version', projectVersion);
+    }
+
+    const propNodes = doc.querySelectorAll('properties > *');
+    propNodes.forEach((node) => {
+      if (node.tagName && node.textContent) {
+        props.set(node.tagName.trim(), node.textContent.trim());
       }
-    }
-    return { resolved: current, fromProp };
-  };
-
-  const depNodes = doc.querySelectorAll('dependencies > dependency');
-  depNodes.forEach((dep) => {
-    if (packages.length >= MAX_PARSED_PACKAGES) return;
-    const groupId = dep.querySelector('groupId')?.textContent?.trim();
-    const artifactId = dep.querySelector('artifactId')?.textContent?.trim();
-    const rawVer = dep.querySelector('version')?.textContent?.trim();
-    const rawScope = dep.querySelector('scope')?.textContent?.trim().toLowerCase() || 'compile';
-
-    if (!groupId || !artifactId || !rawVer) return;
-    const { resolved, fromProp } = resolveProp(rawVer);
-    if (!resolved || resolved.includes('${')) return;
-
-    const scope: 'runtime' | 'dev' =
-      rawScope === 'test' || rawScope === 'provided' ? 'dev' : 'runtime';
-
-    packages.push({
-      id: uid('mvn'),
-      ecosystem: 'Maven',
-      name: `${groupId}:${artifactId}`,
-      version: resolved,
-      rawVersion: rawVer,
-      scope,
-      sourceFile: filename,
-      sourceType: 'pom.xml',
-      resolvedFromProperty: fromProp,
     });
-  });
 
-  return packages;
+    const resolveProp = (val: string): { resolved: string; fromProp?: string } => {
+      let current = val.trim();
+      let fromProp: string | undefined;
+      for (let i = 0; i < 4; i++) {
+        const match = current.match(/\$\{([^}]+)\}/);
+        if (!match) break;
+        const key = match[1].trim();
+        const mapped = props.get(key);
+        if (mapped !== undefined) {
+          fromProp = fromProp || `\${${key}}`;
+          current = current.replace(match[0], mapped);
+        } else {
+          break;
+        }
+      }
+      return { resolved: current, fromProp };
+    };
+
+    const depNodes = doc.querySelectorAll('dependencies > dependency');
+    depNodes.forEach((dep) => {
+      if (packages.length >= MAX_PARSED_PACKAGES) return;
+      const groupId = dep.querySelector('groupId')?.textContent?.trim();
+      const artifactId = dep.querySelector('artifactId')?.textContent?.trim();
+      const rawVer = dep.querySelector('version')?.textContent?.trim();
+      const rawScope = dep.querySelector('scope')?.textContent?.trim().toLowerCase() || 'compile';
+
+      if (!groupId || !artifactId || !rawVer) return;
+      const { resolved, fromProp } = resolveProp(rawVer);
+      if (!resolved || resolved.includes('${')) return;
+
+      const scope: 'runtime' | 'dev' =
+        rawScope === 'test' || rawScope === 'provided' ? 'dev' : 'runtime';
+
+      packages.push({
+        id: uid('mvn'),
+        ecosystem: 'Maven',
+        name: `${groupId}:${artifactId}`,
+        version: resolved,
+        rawVersion: rawVer,
+        scope,
+        sourceFile: filename,
+        sourceType: 'pom.xml',
+        resolvedFromProperty: fromProp,
+      });
+    });
+
+    if (packages.length === 0 && content.includes('<dependency')) {
+      return parsePomRegexFallback(content, filename);
+    }
+    return packages;
+  } catch {
+    return parsePomRegexFallback(content, filename);
+  }
 }
 
 function parsePomRegexFallback(content: string, filename: string): ParsedPackage[] {

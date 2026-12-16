@@ -72,7 +72,12 @@ export default function App() {
             documentsCount={ws.documents.length}
             blockedAuditCount={ws.blockedAuditCount}
             onChangeScreen={ws.setActiveScreen}
-            onChangeRole={ws.setUserRole}
+            onChangeRole={(role) => {
+              ws.setUserRole(role);
+              if (ws.activeScreen !== 'overview') {
+                ws.setActiveScreen('overview');
+              }
+            }}
             onToggleTheme={() => ws.setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}
             onChangeNetworkMode={(m) => void ws.handleChangeNetworkMode(m)}
             onChangeRefreshInterval={ws.handleChangeRefreshInterval}
@@ -128,6 +133,8 @@ export default function App() {
                   isRadarSyncing={ws.isRadarSyncing}
                   radarLastSyncedAt={ws.radarLastSyncedAt}
                   radarStatuses={ws.radarStatuses}
+                  liveSearchResult={ws.liveSearchResult}
+                  isLiveSearching={ws.isLiveSearching}
                   preferredSubView={ws.preferredSubView}
                   alertCvssThreshold={ws.alertCvssThreshold}
                   browserNotificationsEnabled={ws.browserNotificationsEnabled}
@@ -136,6 +143,8 @@ export default function App() {
                   onChangeIntelligenceSource={(src) => void ws.handleChangeIntelligenceSource(src)}
                   onChangeRefreshInterval={ws.handleChangeRefreshInterval}
                   onRefreshRadarNow={ws.handleRefreshRadarNow}
+                  onRunLiveGlobalSearch={(q, eco) => void ws.handleRunLiveGlobalSearch(q, eco)}
+                  onClearLiveSearch={ws.handleClearLiveSearch}
                   onSelectProfile={ws.handleSelectProfile}
                   onCreateProfile={ws.handleCreateProfile}
                   onDeleteProfile={ws.handleDeleteProfile}

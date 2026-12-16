@@ -18,10 +18,12 @@ import {
   setNetworkModeGuard,
   subscribeNetworkAudit,
 } from '@/src/lib/network-guard';
-import { queryVulnerabilitiesForPackages } from '@/src/lib/osv-client';
+import { matchBundledAdvisories, packageKey, queryVulnerabilitiesForPackages } from '@/src/lib/osv-client';
 import { parseCisaKevJson } from '@/src/lib/parsers';
 import { sanitizeImportedWorkspace } from '@/src/lib/sanitize';
 import {
+  type LiveGlobalSearchResult,
+  searchGlobalThreatsLive,
   type SourceFetchStatus,
   syncGlobalThreatRadar,
 } from '@/src/lib/threat-radar';
@@ -74,6 +76,8 @@ export function useVulnLensWorkspace() {
   const [radarStatuses, setRadarStatuses] = useState<SourceFetchStatus[]>([]);
   const [radarLastSyncedAt, setRadarLastSyncedAt] = useState<string | null>(null);
   const [isRadarSyncing, setIsRadarSyncing] = useState(false);
+  const [liveSearchResult, setLiveSearchResult] = useState<LiveGlobalSearchResult | null>(null);
+  const [isLiveSearching, setIsLiveSearching] = useState(false);
 
   const [documents, setDocuments] = useState<IngestedDocument[]>([]);
   const [packages, setPackages] = useState<ParsedPackage[]>([]);
@@ -196,7 +200,8 @@ export function useVulnLensWorkspace() {
         const result = await syncGlobalThreatRadar({
           source: targetSource,
           networkMode: targetMode,
-          ecosystems: targetProfile?.ecosystems || ['npm', 'PyPI', 'Maven'],
+          ecosystems: targetProfile?.ecosystems || ['Maven', 'npm', 'PyPI'],
+          repoPackages: packages,
           customKevCatalog: targetKev,
         });
         setRadarItems(result.items);
@@ -206,8 +211,35 @@ export function useVulnLensWorkspace() {
         setIsRadarSyncing(false);
       }
     },
-    [activeProfile, customKevCatalog, intelligenceSource, networkMode]
+    [activeProfile, customKevCatalog, intelligenceSource, networkMode, packages]
   );
+
+  const handleRunLiveGlobalSearch = useCallback(
+    async (query: string, ecosystem?: 'ALL' | RadarVulnerability['ecosystem']) => {
+      const trimmed = query.trim();
+      if (!trimmed) {
+        setLiveSearchResult(null);
+        return;
+      }
+      setIsLiveSearching(true);
+      try {
+        const res = await searchGlobalThreatsLive({
+          query: trimmed,
+          ecosystem: ecosystem || 'ALL',
+          networkMode,
+          customKevCatalog,
+        });
+        setLiveSearchResult(res);
+      } finally {
+        setIsLiveSearching(false);
+      }
+    },
+    [customKevCatalog, networkMode]
+  );
+
+  const handleClearLiveSearch = useCallback(() => {
+    setLiveSearchResult(null);
+  }, []);
 
   const runCorrelation = useCallback(
     async (params: {
@@ -221,10 +253,40 @@ export function useVulnLensWorkspace() {
       setIsScanning(true);
       setScanStatusText(
         params.mode === 'LIVE_OSV'
-          ? 'Batch querying public OSV.dev coordinates...'
+          ? 'Loaded local scan — enriching live from OSV.dev...'
           : 'Correlating locally against bundled OSV & CISA KEV snapshots...'
       );
       try {
+        // Phase 1 (Instant < 20ms): Render local bundled OSV + VIT + Xray + Dockerfile correlation immediately
+        // so the user never stares at an empty screen waiting for network requests.
+        const instantMap = new Map<string, ReturnType<typeof matchBundledAdvisories>>();
+        for (const pkg of params.pkgs) {
+          if (pkg.ecosystem === 'Docker') continue;
+          const key = packageKey(pkg.ecosystem, pkg.name, pkg.version);
+          if (!instantMap.has(key)) {
+            const matched = matchBundledAdvisories(pkg);
+            if (matched.length > 0) instantMap.set(key, matched);
+          }
+        }
+        const instantCorrelated = correlateWorkspaceFindings({
+          packages: params.pkgs,
+          advisoriesByPackageKey: instantMap,
+          vitRecords: params.vits,
+          artifactRecords: params.arts,
+          kevCatalog: params.kev,
+        });
+        setFindings(instantCorrelated);
+
+        // Phase 2: In Air-Gapped mode we are already done; in LIVE_OSV mode enrich with live OSV.dev results.
+        if (params.mode === 'AIR_GAPPED' || params.pkgs.length === 0) {
+          maybeSendBrowserNotification(
+            instantCorrelated,
+            alertCvssThreshold,
+            browserNotificationsEnabled
+          );
+          return;
+        }
+
         const osvResult = await queryVulnerabilitiesForPackages(
           params.pkgs,
           params.mode,
@@ -248,6 +310,14 @@ export function useVulnLensWorkspace() {
             text: `Live OSV scan completed: ${correlated.length} findings (${osvResult.cacheHitsCount} cache hits, ${osvResult.liveQueriesCount} live API calls).`,
           });
         }
+      } catch (err) {
+        setBannerMessage({
+          tone: 'warning',
+          text:
+            err instanceof Error
+              ? `Scan notice: ${err.message}`
+              : 'Live scan encountered an error; showing local bundled results.',
+        });
       } finally {
         setIsScanning(false);
         setScanStatusText('');
@@ -315,6 +385,7 @@ export function useVulnLensWorkspace() {
         source: initialSource,
         networkMode: initialMode,
         ecosystems: initProfile.ecosystems,
+        repoPackages: saved?.packages || [],
         customKevCatalog: saved?.customKevCatalog || null,
       }).then((res) => {
         if (!isMounted) return;
@@ -469,18 +540,29 @@ export function useVulnLensWorkspace() {
   );
 
   const handleLoadSampleSandbox = useCallback(async () => {
-    const sampleDocs: IngestedDocument[] = [];
-    for (const sf of SAMPLE_ENTERPRISE_FILES) {
-      const res = parseSingleDocument(sf.filename, sf.content, sf.fileType);
-      if (res.ok) sampleDocs.push(res.value.doc);
+    try {
+      const sampleDocs: IngestedDocument[] = [];
+      for (const sf of SAMPLE_ENTERPRISE_FILES) {
+        const res = parseSingleDocument(sf.filename, sf.content, sf.fileType);
+        if (res.ok) sampleDocs.push(res.value.doc);
+      }
+      // Switch immediately to Overview -> Repo & VIT Queue before async live enrichment
+      setPreferredSubView('repo');
+      setActiveScreen('overview');
+      setBannerMessage({
+        tone: 'success',
+        text: 'Loaded Enterprise Sample Repo (pom.xml, package.json, requirements.txt, Dockerfile, ServiceNow VIT CSV, JFrog Xray JSON) locally.',
+      });
+      await rebuildFromDocuments(sampleDocs, networkMode, customKevCatalog, true);
+    } catch (err) {
+      setBannerMessage({
+        tone: 'warning',
+        text:
+          err instanceof Error
+            ? `Failed to load sample repo: ${err.message}`
+            : 'Unable to load sample enterprise repository.',
+      });
     }
-    await rebuildFromDocuments(sampleDocs, networkMode, customKevCatalog, true);
-    setPreferredSubView('repo');
-    setActiveScreen('overview');
-    setBannerMessage({
-      tone: 'success',
-      text: 'Loaded Enterprise Sample Repo (pom.xml, package.json, requirements.txt, Dockerfile, ServiceNow VIT CSV, JFrog Xray JSON) locally.',
-    });
   }, [customKevCatalog, networkMode, rebuildFromDocuments]);
 
   const handleChangeNetworkMode = useCallback(
@@ -684,6 +766,8 @@ export function useVulnLensWorkspace() {
     radarStatuses,
     radarLastSyncedAt,
     isRadarSyncing,
+    liveSearchResult,
+    isLiveSearching,
     documents,
     packages,
     vitRecords,
@@ -710,6 +794,8 @@ export function useVulnLensWorkspace() {
     handleUploadKevCatalog,
     handleChangeRefreshInterval,
     handleRefreshRadarNow,
+    handleRunLiveGlobalSearch,
+    handleClearLiveSearch,
     handleSelectProfile,
     handleCreateProfile,
     handleDeleteProfile,

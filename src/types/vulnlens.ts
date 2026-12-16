@@ -19,7 +19,7 @@ export type RadarEcosystem =
   | 'Debian'
   | 'Alpine';
 
-export type UserRole = 'dev' | 'architect' | 'po' | 'seceng';
+export type UserRole = 'dev' | 'architect' | 'po' | 'manager' | 'seceng';
 
 export type ThemeMode = 'light' | 'dark';
 

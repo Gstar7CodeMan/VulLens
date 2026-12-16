@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  BarChart3,
   Briefcase,
   Code2,
   FlaskConical,
@@ -64,6 +65,7 @@ const ROLE_OPTIONS: ReadonlyArray<{
   { id: 'dev', label: 'Developer', icon: Code2 },
   { id: 'architect', label: 'Architect', icon: Layers },
   { id: 'po', label: 'Product Owner', icon: Briefcase },
+  { id: 'manager', label: 'Manager', icon: BarChart3 },
   { id: 'seceng', label: 'Security Eng', icon: ShieldCheck },
 ];
 

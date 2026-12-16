@@ -1,5 +1,6 @@
 import type {
   CorrelatedFinding,
+  ParsedPackage,
   RadarVulnerability,
   TriageNote,
   WorkspaceSnapshot,
@@ -419,4 +420,280 @@ export function exportExecutiveSummaryReport(
     'text/markdown;charset=utf-8'
   );
 }
+
+/**
+ * Exports findings in OASIS SARIF 2.1.0 format for direct upload to GitHub Code Scanning,
+ * Azure DevOps Advanced Security, Checkmarx, and AppScan workflows.
+ */
+export function exportFindingsToSarif(
+  findings: CorrelatedFinding[],
+  triageNotes: Record<string, TriageNote>
+): void {
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const rulesMap = new Map<string, Record<string, unknown>>();
+  const results: Array<Record<string, unknown>> = [];
+
+  const sarifLevel = (sev: CorrelatedFinding['severity']): 'error' | 'warning' | 'note' => {
+    if (sev === 'CRITICAL' || sev === 'HIGH') return 'error';
+    if (sev === 'MEDIUM') return 'warning';
+    return 'note';
+  };
+
+  for (const f of findings) {
+    const ruleId = f.cveId || f.advisoryId;
+    if (!rulesMap.has(ruleId)) {
+      rulesMap.set(ruleId, {
+        id: ruleId,
+        name: `${f.packageName} (${f.ecosystem})`,
+        shortDescription: { text: f.title || `${ruleId} in ${f.packageName}` },
+        fullDescription: { text: f.summary || f.title },
+        help: {
+          text: `Upgrade ${f.packageName} to ${f.fixedVersion || 'patched release'}. OWASP: ${f.owaspCategory} (${f.owaspName}).`,
+        },
+        properties: {
+          'security-severity': f.cvssScore.toFixed(1),
+          precision: 'high',
+          tags: [
+            'security',
+            f.owaspCategory,
+            ...(f.cweIds || []),
+            ...(f.kevEntry ? ['CISA-KEV'] : []),
+          ],
+        },
+      });
+    }
+
+    const note = triageNotes[f.id];
+    results.push({
+      ruleId,
+      level: sarifLevel(f.severity),
+      message: {
+        text: `${ruleId} (${f.severity}, CVSS ${f.cvssScore.toFixed(1)}) in ${f.packageName}@${
+          f.manifestVersion || f.artifactVersion || 'detected'
+        }. Target fix: ${f.fixedVersion || 'Verify patched release'}. Lifecycle: ${f.lifecycleState}.`,
+      },
+      locations: [
+        {
+          physicalLocation: {
+            artifactLocation: {
+              uri: f.manifestSource || f.artifactSource || 'dependencies',
+            },
+          },
+        },
+      ],
+      properties: {
+        ecosystem: f.ecosystem,
+        packageName: f.packageName,
+        lifecycleState: f.lifecycleState,
+        cisaKev: Boolean(f.kevEntry),
+        serviceNowVit: f.vitRecord?.vitNumber || null,
+        triageStatus: note?.status || 'OPEN',
+        triageOwner: note?.owner || f.vitRecord?.assignmentGroup || null,
+      },
+    });
+  }
+
+  const sarif = {
+    $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
+    version: '2.1.0',
+    runs: [
+      {
+        tool: {
+          driver: {
+            name: 'VulnLens',
+            informationUri: 'https://osv.dev/',
+            version: '1.0.0',
+            rules: Array.from(rulesMap.values()),
+          },
+        },
+        results,
+      },
+    ],
+  };
+
+  triggerDownload(
+    JSON.stringify(sarif, null, 2),
+    `vulnlens-scan-${dateStamp}.sarif`,
+    'application/sarif+json;charset=utf-8'
+  );
+}
+
+/**
+ * Exports a standards-compliant CycloneDX 1.5 SBOM + VEX document (.cdx.json)
+ * compatible with JFrog Xray, OWASP Dependency-Track, and enterprise compliance pipelines.
+ */
+export function exportCycloneDxSbomVex(
+  packages: ParsedPackage[],
+  findings: CorrelatedFinding[],
+  triageNotes: Record<string, TriageNote>
+): void {
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const purlType = (eco: ParsedPackage['ecosystem']): string => {
+    switch (eco) {
+      case 'Maven':
+        return 'maven';
+      case 'npm':
+        return 'npm';
+      case 'PyPI':
+        return 'pypi';
+      case 'Go':
+        return 'golang';
+      case 'crates.io':
+        return 'cargo';
+      case 'NuGet':
+        return 'nuget';
+      case 'Docker':
+        return 'docker';
+      case 'Debian':
+        return 'deb';
+      case 'Alpine':
+        return 'apk';
+    }
+  };
+
+  const makePurl = (eco: ParsedPackage['ecosystem'], name: string, version: string) => {
+    const type = purlType(eco);
+    const normalizedName = eco === 'Maven' ? name.replace(':', '/') : name;
+    return `pkg:${type}/${normalizedName}@${version || 'unknown'}`;
+  };
+
+  const vexStateMap: Readonly<Record<string, string>> = {
+    OPEN: 'exploitable',
+    IN_PROGRESS: 'in_triage',
+    MITIGATED: 'resolved',
+    ACCEPTED_RISK: 'exploitable',
+    FALSE_POSITIVE: 'false_positive',
+  };
+
+  const components = packages.map((p) => {
+    const purl = makePurl(p.ecosystem, p.name, p.version);
+    return {
+      type: p.ecosystem === 'Docker' ? 'container' : 'library',
+      'bom-ref': purl,
+      name: p.name,
+      version: p.version,
+      scope: p.scope === 'dev' ? 'optional' : 'required',
+      purl,
+      properties: [
+        { name: 'vulnlens:sourceFile', value: p.sourceFile },
+        { name: 'vulnlens:ecosystem', value: p.ecosystem },
+      ],
+    };
+  });
+
+  const vulnerabilities = findings.map((f) => {
+    const note = triageNotes[f.id];
+    const purl = makePurl(f.ecosystem, f.packageName, f.manifestVersion || f.artifactVersion || 'detected');
+    return {
+      id: f.cveId || f.advisoryId,
+      source: { name: f.advisorySource },
+      ratings: [
+        {
+          score: Number(f.cvssScore.toFixed(1)),
+          severity: f.severity.toLowerCase(),
+          method: 'CVSSv31',
+        },
+      ],
+      cwes: f.cweIds
+        .map((c) => Number.parseInt(c.replace(/[^0-9]/g, ''), 10))
+        .filter((n) => Number.isFinite(n)),
+      description: f.summary,
+      recommendation: f.fixedVersion
+        ? `Upgrade ${f.packageName} to ${f.fixedVersion} (${f.fixEffort}).`
+        : `Review advisory and remediate ${f.packageName}.`,
+      analysis: {
+        state: vexStateMap[note?.status || 'OPEN'] || 'exploitable',
+        detail: note?.note || `Lifecycle: ${f.lifecycleState}`,
+      },
+      affects: [{ ref: purl }],
+    };
+  });
+
+  const cdx = {
+    bomFormat: 'CycloneDX',
+    specVersion: '1.5',
+    version: 1,
+    metadata: {
+      timestamp: new Date().toISOString(),
+      tools: {
+        components: [
+          {
+            type: 'application',
+            name: 'VulnLens',
+            version: '1.0.0',
+          },
+        ],
+      },
+    },
+    components,
+    vulnerabilities,
+  };
+
+  triggerDownload(
+    JSON.stringify(cdx, null, 2),
+    `vulnlens-sbom-vex-${dateStamp}.cdx.json`,
+    'application/vnd.cyclonedx+json;charset=utf-8'
+  );
+}
+
+/**
+ * Exports active Global Threat Radar / Live Global Search advisories to CSV
+ * with repo-impact tagging and OWASP CSV formula injection neutralization.
+ */
+export function exportRadarToCsv(
+  radarItems: RadarVulnerability[],
+  repoCveSet: Set<string>,
+  repoPackageSet: Set<string>,
+  label = 'global-radar'
+): void {
+  const headers = [
+    'Severity',
+    'CVSS',
+    'EPSS %',
+    'CVE / Advisory',
+    'Source',
+    'Ecosystem',
+    'Package',
+    'Repo Impact',
+    'CISA KEV',
+    'Affected Range',
+    'Fixed Version',
+    'OWASP Top 10',
+    'Published',
+    'Summary',
+  ];
+
+  const rows = radarItems.map((item) => {
+    const cveHit = repoCveSet.has(item.cveId.toUpperCase());
+    const pkgLower = item.packageName.toLowerCase();
+    const pkgArtifact = pkgLower.includes(':') ? pkgLower.split(':')[1] : pkgLower;
+    const pkgHit = !cveHit && (repoPackageSet.has(pkgLower) || repoPackageSet.has(pkgArtifact));
+    const impact = cveHit ? 'IMPACTED IN REPO (CVE)' : pkgHit ? 'PACKAGE IN REPO' : 'Global Watchlist';
+
+    return [
+      item.severity,
+      item.cvssScore.toFixed(1),
+      (item.epssScore * 100).toFixed(1),
+      item.cveId,
+      item.source,
+      item.ecosystem,
+      item.packageName,
+      impact,
+      item.kevEntry ? `YES (Due ${item.kevEntry.dueDate})` : 'NO',
+      item.affectedRange,
+      item.fixedVersion || '',
+      item.owaspCategory,
+      item.publishedAt.slice(0, 10),
+      item.summary,
+    ]
+      .map(sanitizeCsvCell)
+      .join(',');
+  });
+
+  const csv = [headers.map(sanitizeCsvCell).join(','), ...rows].join('\n');
+  const dateStamp = new Date().toISOString().slice(0, 10);
+  const safeLabel = label.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-|-$/g, '') || 'global-radar';
+  triggerDownload(csv, `vulnlens-${safeLabel}-${dateStamp}.csv`, 'text/csv;charset=utf-8');
+}
+
 

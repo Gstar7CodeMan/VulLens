@@ -22,6 +22,7 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
     if (!initialRuleId) return;
     const found = SECURE_CODING_RULES.find((r) => r.id === initialRuleId);
     if (found) {
+      setSearch('');
       setActiveTab(found.language);
       setSelectedRuleId(found.id);
     }

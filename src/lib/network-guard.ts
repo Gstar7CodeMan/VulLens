@@ -103,6 +103,8 @@ function validateAllowedExternalEndpoint(url: string, method: string): HostValid
 
   const isOsvApi =
     parsedUrl.hostname === 'api.osv.dev' && parsedUrl.pathname.startsWith('/v1/');
+  const isDepsDev =
+    parsedUrl.hostname === 'api.deps.dev' && parsedUrl.pathname.startsWith('/v3/');
   const isOsvGcs =
     parsedUrl.hostname === 'storage.googleapis.com' &&
     parsedUrl.pathname.startsWith('/osv-vulnerabilities/');
@@ -113,7 +115,7 @@ function validateAllowedExternalEndpoint(url: string, method: string): HostValid
     parsedUrl.hostname === 'www.cisa.gov' &&
     parsedUrl.pathname.startsWith('/sites/default/files/feeds/');
 
-  if (!isOsvApi && !isOsvGcs && !isNvdApi && !isCisaKev) {
+  if (!isOsvApi && !isDepsDev && !isOsvGcs && !isNvdApi && !isCisaKev) {
     return { allowed: false, isOsvApi: false, summary: '' };
   }
 
@@ -121,6 +123,8 @@ function validateAllowedExternalEndpoint(url: string, method: string): HostValid
     ? method === 'POST'
       ? 'OSV coordinate batch (ecosystem, name, version only — zero source code)'
       : 'Public OSV advisory metadata fetch'
+    : isDepsDev
+    ? 'Open Source Insights (deps.dev) public package & latest version metadata'
     : isOsvGcs
     ? 'OSV public GCS change-log / advisory JSON feed'
     : isNvdApi

@@ -10,7 +10,7 @@ import type {
 } from '@/src/types/vulnlens';
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-const ALLOWED_ROLES = new Set<UserRole>(['dev', 'architect', 'po', 'seceng']);
+const ALLOWED_ROLES = new Set<UserRole>(['dev', 'architect', 'po', 'manager', 'seceng']);
 const ALLOWED_THEMES = new Set<ThemeMode>(['light', 'dark']);
 const ALLOWED_SOURCES = new Set<IntelligenceSource>(['UNIFIED', 'OSV', 'NVD', 'CISA_KEV']);
 const ALLOWED_INTERVALS = new Set<RefreshIntervalMinutes>([0, 5, 15, 30]);

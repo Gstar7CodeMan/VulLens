@@ -220,13 +220,17 @@ export async function queryVulnerabilitiesForPackages(
     }
 
     const hydratedById = new Map<string, OsvAdvisory>();
-    const stubArray = Array.from(uniqueStubs.values());
-    const CONCURRENCY = 6;
+    // Hydrate the newest/most relevant advisories (capped at 45 per scan so browsers finish in ~1-2s)
+    const MAX_LIVE_HYDRATE = 45;
+    const stubArray = Array.from(uniqueStubs.values())
+      .sort((a, b) => (b.modified || '').localeCompare(a.modified || ''))
+      .slice(0, MAX_LIVE_HYDRATE);
+    const CONCURRENCY = 10;
 
     for (let i = 0; i < stubArray.length; i += CONCURRENCY) {
       const chunk = stubArray.slice(i, i + CONCURRENCY);
       onProgress?.(
-        `Hydrating OSV advisory details (${Math.min(i + chunk.length, stubArray.length)}/${stubArray.length})...`
+        `Hydrating live OSV advisories (${Math.min(i + chunk.length, stubArray.length)}/${stubArray.length})...`
       );
       const settled = await Promise.allSettled(chunk.map((s) => fetchFullOsvAdvisory(s)));
       for (const res of settled) {

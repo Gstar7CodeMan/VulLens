@@ -87,6 +87,22 @@ export interface ExecutiveSecurityReport {
     readonly maxAgingDays: number;
     readonly linkedSecureCodeGuides: number;
   };
+  readonly teamBacklogSummary: Array<{
+    readonly assignmentGroup: string;
+    readonly totalFindings: number;
+    readonly criticalOrHighCount: number;
+    readonly kevCount: number;
+    readonly overdueCount: number;
+    readonly quickFixCount: number;
+    readonly avgAgingDays: number;
+  }>;
+  readonly effortBreakdown: {
+    readonly quickPatch: number;
+    readonly ciRebuild: number;
+    readonly baseImageUpgrade: number;
+    readonly majorUpgrade: number;
+    readonly manualReview: number;
+  };
   readonly owaspBreakdown: ExecutiveOwaspRow[];
   readonly prioritizedRemediationQueue: Array<{
     readonly rank: number;
@@ -155,6 +171,7 @@ const ROLE_LABELS: Readonly<Record<UserRole, string>> = {
   dev: 'Developer',
   architect: 'Solutions Architect',
   po: 'Product Owner',
+  manager: 'Engineering Manager',
   seceng: 'Security Engineer',
 };
 
@@ -353,6 +370,64 @@ export function buildExecutiveSecurityReport(
       samplePackages: Array.from(entry.pkgs).slice(0, 4),
     }));
 
+  // Team / Assignment Group SLA rollup + Remediation Effort Mix
+  const teamMap = new Map<
+    string,
+    {
+      total: number;
+      critHigh: number;
+      kevCount: number;
+      overdueCount: number;
+      quickFixCount: number;
+      ageSum: number;
+    }
+  >();
+  const effortBreakdown = {
+    quickPatch: 0,
+    ciRebuild: 0,
+    baseImageUpgrade: 0,
+    majorUpgrade: 0,
+    manualReview: 0,
+  };
+
+  for (const f of sortedFindings) {
+    const note = input.triageNotes[f.id];
+    const group = note?.owner || f.vitRecord?.assignmentGroup || 'Unassigned / Pre-VIT';
+    const entry = teamMap.get(group) || {
+      total: 0,
+      critHigh: 0,
+      kevCount: 0,
+      overdueCount: 0,
+      quickFixCount: 0,
+      ageSum: 0,
+    };
+    entry.total += 1;
+    if (f.severity === 'CRITICAL' || f.severity === 'HIGH') entry.critHigh += 1;
+    if (f.kevEntry) entry.kevCount += 1;
+    if (typeof f.slaDaysRemaining === 'number' && f.slaDaysRemaining < 0) entry.overdueCount += 1;
+    if (f.fixEffort === 'Quick Patch' || f.fixEffort === 'CI Rebuild') entry.quickFixCount += 1;
+    entry.ageSum += f.agingDays ?? 0;
+    teamMap.set(group, entry);
+
+    if (f.fixEffort === 'Quick Patch') effortBreakdown.quickPatch += 1;
+    else if (f.fixEffort === 'CI Rebuild') effortBreakdown.ciRebuild += 1;
+    else if (f.fixEffort === 'Base Image Upgrade') effortBreakdown.baseImageUpgrade += 1;
+    else if (f.fixEffort === 'Major Upgrade') effortBreakdown.majorUpgrade += 1;
+    else effortBreakdown.manualReview += 1;
+  }
+
+  const teamBacklogSummary = Array.from(teamMap.entries())
+    .map(([assignmentGroup, data]) => ({
+      assignmentGroup,
+      totalFindings: data.total,
+      criticalOrHighCount: data.critHigh,
+      kevCount: data.kevCount,
+      overdueCount: data.overdueCount,
+      quickFixCount: data.quickFixCount,
+      avgAgingDays: data.total > 0 ? Math.round(data.ageSum / data.total) : 0,
+    }))
+    .sort((a, b) => b.overdueCount - a.overdueCount || b.kevCount - a.kevCount || b.totalFindings - a.totalFindings);
+
   // Network audit attestation
   const auditEntries = getNetworkAuditLog();
   const totalOutboundBytesLogged = auditEntries.reduce((sum, e) => sum + (e.bytesSent ?? 0), 0);
@@ -402,6 +477,8 @@ export function buildExecutiveSecurityReport(
       maxAgingDays,
       linkedSecureCodeGuides,
     },
+    teamBacklogSummary,
+    effortBreakdown,
     owaspBreakdown,
     prioritizedRemediationQueue: sortedFindings.map((f, index) => {
       const note = input.triageNotes[f.id];
@@ -700,7 +777,48 @@ export async function exportExecutiveReportPdf(input: ExecutiveReportInput): Pro
   });
 
   y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 110;
-  y += 20;
+  y += 18;
+
+  // --- Team Ownership & SLA Rollup (for Engineering Managers & Leadership) ---
+  if (report.teamBacklogSummary.length > 0) {
+    if (y > pageHeight - 140) {
+      doc.addPage();
+      y = margin;
+    }
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.text('Engineering Team Ownership, SLA Exposure & Effort Mix', margin, y);
+    y += 8;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin },
+      theme: 'grid',
+      headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 8 },
+      bodyStyles: { fontSize: 7.8, textColor: [30, 41, 59] },
+      head: [['Assignment Group / Team', 'Total', 'Crit / High', 'CISA KEV', 'SLA Overdue', 'Quick Fixes', 'Avg Age']],
+      body: report.teamBacklogSummary.map((t) => [
+        cleanText(t.assignmentGroup, 38),
+        String(t.totalFindings),
+        String(t.criticalOrHighCount),
+        String(t.kevCount),
+        String(t.overdueCount),
+        String(t.quickFixCount),
+        `${t.avgAgingDays}d`,
+      ]),
+      columnStyles: {
+        1: { halign: 'center', cellWidth: 42 },
+        2: { halign: 'center', cellWidth: 52 },
+        3: { halign: 'center', cellWidth: 48 },
+        4: { halign: 'center', cellWidth: 58 },
+        5: { halign: 'center', cellWidth: 54 },
+        6: { halign: 'center', cellWidth: 46 },
+      },
+    });
+    y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 90;
+    y += 18;
+  }
 
   // --- Section 2: Prioritized Remediation Queue ---
   if (y > pageHeight - 160) {

@@ -1,5 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowUpDown, Plus, RefreshCw, Search, ShieldAlert, Trash2 } from 'lucide-react';
+import {
+  ArrowUpDown,
+  Globe,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { Button } from '@/src/components/ui/button';
 import {
   Dialog,
@@ -18,7 +28,7 @@ import {
   SelectValue,
 } from '@/src/components/ui/select';
 import { formatCountdown } from '@/src/lib/document-service';
-import type { SourceFetchStatus } from '@/src/lib/threat-radar';
+import type { LiveGlobalSearchResult, SourceFetchStatus } from '@/src/lib/threat-radar';
 import { cn } from '@/src/lib/utils';
 import type {
   IntelligenceSource,
@@ -48,9 +58,20 @@ const SEVERITY_TEXT: Readonly<Record<Severity, string>> = {
   LOW: 'text-muted-foreground',
 };
 
+const QUICK_GLOBAL_QUERIES = [
+  'spring',
+  'log4j',
+  'jackson',
+  'next.js',
+  'express',
+  'django',
+  'openssl',
+] as const;
+
 interface GlobalThreatRadarPanelProps {
   readonly filteredRadar: RadarVulnerability[];
   readonly repoCveSet: ReadonlySet<string>;
+  readonly repoPackageSet: ReadonlySet<string>;
   readonly intelligenceSource: IntelligenceSource;
   readonly networkMode: NetworkMode;
   readonly refreshIntervalMinutes: RefreshIntervalMinutes;
@@ -60,6 +81,8 @@ interface GlobalThreatRadarPanelProps {
   readonly isRadarSyncing: boolean;
   readonly radarLastSyncedAt: string | null;
   readonly radarStatuses: SourceFetchStatus[];
+  readonly liveSearchResult: LiveGlobalSearchResult | null;
+  readonly isLiveSearching: boolean;
   readonly radarSearch: string;
   readonly radarEcosystem: string;
   readonly radarSeverity: string;
@@ -71,6 +94,11 @@ interface GlobalThreatRadarPanelProps {
   readonly onChangeIntelligenceSource: (source: IntelligenceSource) => void;
   readonly onChangeRefreshInterval: (mins: RefreshIntervalMinutes) => void;
   readonly onRefreshRadarNow: () => void;
+  readonly onRunLiveGlobalSearch: (
+    query: string,
+    ecosystem?: 'ALL' | RadarEcosystem
+  ) => void;
+  readonly onClearLiveSearch: () => void;
   readonly onSelectProfile: (id: string) => void;
   readonly onCreateProfile: (profile: TechStackProfile) => void;
   readonly onDeleteProfile: (id: string) => void;
@@ -80,6 +108,7 @@ interface GlobalThreatRadarPanelProps {
 export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel({
   filteredRadar,
   repoCveSet,
+  repoPackageSet,
   intelligenceSource,
   networkMode,
   refreshIntervalMinutes,
@@ -89,6 +118,8 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
   isRadarSyncing,
   radarLastSyncedAt,
   radarStatuses,
+  liveSearchResult,
+  isLiveSearching,
   radarSearch,
   radarEcosystem,
   radarSeverity,
@@ -100,6 +131,8 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
   onChangeIntelligenceSource,
   onChangeRefreshInterval,
   onRefreshRadarNow,
+  onRunLiveGlobalSearch,
+  onClearLiveSearch,
   onSelectProfile,
   onCreateProfile,
   onDeleteProfile,
@@ -282,61 +315,141 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
         </div>
       </div>
 
-      {/* Radar Search & Filter Row */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative flex-1 min-w-[200px]">
-          <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <Input
-            value={radarSearch}
-            onChange={(e) => onChangeRadarSearch(e.target.value)}
-            placeholder="Search global CVEs, packages, or OWASP categories..."
-            aria-label="Search global threat radar"
-            className="pl-8 bg-card"
-          />
+      {/* Radar Live Search & Filter Row */}
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <form
+            className="relative flex-1 min-w-[240px] flex items-center gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (radarSearch.trim()) {
+                onRunLiveGlobalSearch(
+                  radarSearch,
+                  radarEcosystem === 'ALL' ? 'ALL' : (radarEcosystem as RadarEcosystem)
+                );
+              }
+            }}
+          >
+            <div className="relative flex-1">
+              <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Input
+                value={radarSearch}
+                onChange={(e) => {
+                  onChangeRadarSearch(e.target.value);
+                  if (!e.target.value.trim() && liveSearchResult) {
+                    onClearLiveSearch();
+                  }
+                }}
+                placeholder="Query any framework (spring, next.js), package, or CVE ID..."
+                aria-label="Search global threat radar"
+                className="pl-8 bg-card"
+              />
+            </div>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={!radarSearch.trim() || isLiveSearching}
+              className="whitespace-nowrap shrink-0"
+              title="Query live OSV.dev and NIST NVD 2.0 feeds directly from your browser"
+            >
+              {isLiveSearching ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Globe className="h-3.5 w-3.5" />
+              )}
+              <span>{isLiveSearching ? 'Querying...' : 'Search Live'}</span>
+            </Button>
+          </form>
+
+          <div className="w-36">
+            <Select value={radarEcosystem} onValueChange={onChangeRadarEcosystem}>
+              <SelectTrigger className="bg-card" aria-label="Filter radar by ecosystem">
+                <SelectValue placeholder="Ecosystem" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Ecosystems</SelectItem>
+                {ALL_ECOSYSTEMS.map((eco) => (
+                  <SelectItem key={eco} value={eco}>
+                    {eco}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="w-36">
+            <Select value={radarSeverity} onValueChange={onChangeRadarSeverity}>
+              <SelectTrigger className="bg-card" aria-label="Filter radar by severity">
+                <SelectValue placeholder="Severity" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Severities</SelectItem>
+                <SelectItem value="CRITICAL">Critical</SelectItem>
+                <SelectItem value="HIGH">High</SelectItem>
+                <SelectItem value="MEDIUM">Medium</SelectItem>
+                <SelectItem value="LOW">Low</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Button
+            type="button"
+            variant={radarKevOnly ? 'destructive' : 'outline'}
+            size="sm"
+            aria-pressed={radarKevOnly}
+            onClick={onToggleRadarKevOnly}
+            className="whitespace-nowrap shrink-0"
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            <span>CISA KEV Only</span>
+          </Button>
         </div>
 
-        <div className="w-36">
-          <Select value={radarEcosystem} onValueChange={onChangeRadarEcosystem}>
-            <SelectTrigger className="bg-card" aria-label="Filter radar by ecosystem">
-              <SelectValue placeholder="Ecosystem" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Ecosystems</SelectItem>
-              {ALL_ECOSYSTEMS.map((eco) => (
-                <SelectItem key={eco} value={eco}>
-                  {eco}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        {/* Quick Framework Lookup Chips */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-muted-foreground">Quick Live Lookup:</span>
+            {QUICK_GLOBAL_QUERIES.map((kw) => (
+              <button
+                key={kw}
+                type="button"
+                disabled={isLiveSearching}
+                onClick={() => {
+                  onChangeRadarSearch(kw);
+                  onRunLiveGlobalSearch(kw, 'ALL');
+                }}
+                className="rounded border border-border bg-card px-2 py-0.5 font-mono text-[11px] text-muted-foreground hover:text-foreground hover:border-blue-400/70 transition-colors cursor-pointer"
+              >
+                {kw}
+              </button>
+            ))}
+          </div>
+          {radarStatuses.find((s) => s.source === 'OSV')?.detail && !liveSearchResult && (
+            <span className="text-muted-foreground font-mono">
+              {radarStatuses.find((s) => s.source === 'OSV')?.detail}
+            </span>
+          )}
         </div>
 
-        <div className="w-36">
-          <Select value={radarSeverity} onValueChange={onChangeRadarSeverity}>
-            <SelectTrigger className="bg-card" aria-label="Filter radar by severity">
-              <SelectValue placeholder="Severity" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Severities</SelectItem>
-              <SelectItem value="CRITICAL">Critical</SelectItem>
-              <SelectItem value="HIGH">High</SelectItem>
-              <SelectItem value="MEDIUM">Medium</SelectItem>
-              <SelectItem value="LOW">Low</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <Button
-          type="button"
-          variant={radarKevOnly ? 'destructive' : 'outline'}
-          size="sm"
-          aria-pressed={radarKevOnly}
-          onClick={onToggleRadarKevOnly}
-          className="whitespace-nowrap shrink-0"
-        >
-          <ShieldAlert className="h-3.5 w-3.5" />
-          <span>CISA KEV Only</span>
-        </Button>
+        {/* Live Search Results Banner */}
+        {liveSearchResult && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-blue-200 dark:border-blue-500/35 bg-blue-50/70 dark:bg-blue-950/25 px-3 py-2 text-xs text-blue-900 dark:text-blue-200">
+            <span>{liveSearchResult.summary}</span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-xs text-blue-800 dark:text-blue-200"
+              onClick={() => {
+                onChangeRadarSearch('');
+                onClearLiveSearch();
+              }}
+            >
+              <X className="h-3 w-3" />
+              <span>Clear live search</span>
+            </Button>
+          </div>
+        )}
       </div>
 
       {/* Radar Table */}
@@ -389,7 +502,13 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
                 </tr>
               ) : (
                 sortedRadar.map((item) => {
-                  const inRepo = repoCveSet.has(item.cveId.toUpperCase());
+                  const inRepoCve = repoCveSet.has(item.cveId.toUpperCase());
+                  const pkgLower = item.packageName.toLowerCase();
+                  const pkgArtifact = pkgLower.includes(':') ? pkgLower.split(':')[1] : pkgLower;
+                  const inRepoPkg =
+                    !inRepoCve &&
+                    (repoPackageSet.has(pkgLower) ||
+                      (Boolean(pkgArtifact) && repoPackageSet.has(pkgArtifact)));
                   return (
                     <tr
                       key={item.id}
@@ -422,9 +541,14 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
                           <span className="font-mono text-muted-foreground">
                             {item.packageName}
                           </span>
-                          {inRepo && (
+                          {inRepoCve && (
                             <span className="text-[11px] font-semibold text-rose-700 dark:text-rose-400">
-                              · In Your Repo
+                              · Impacted in Your Repo
+                            </span>
+                          )}
+                          {inRepoPkg && (
+                            <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                              · Package in Your Repo
                             </span>
                           )}
                         </div>
