@@ -13,7 +13,9 @@ import {
   DialogTitle,
 } from '@/src/components/ui/dialog';
 import { TooltipProvider } from '@/src/components/ui/primitives';
+import type { AdvisorLookupRequest } from '@/src/components/workbench/LibraryVersionAdvisorPanel';
 import { useVulnLensWorkspace } from '@/src/hooks/useVulnLensWorkspace';
+import type { RegistryEcosystem } from '@/src/lib/package-registry';
 import { cn } from '@/src/lib/utils';
 import type { CorrelatedFinding, RadarVulnerability } from '@/src/types/vulnlens';
 
@@ -49,6 +51,7 @@ export default function App() {
     CorrelatedFinding | RadarVulnerability | null
   >(null);
   const [comparatorRuleId, setComparatorRuleId] = useState<string | null>(null);
+  const [advisorLookupRequest, setAdvisorLookupRequest] = useState<AdvisorLookupRequest | null>(null);
   const [helpDialogOpen, setHelpDialogOpen] = useState(false);
   const [helpInitialTab, setHelpInitialTab] = useState<'guide' | 'selftest' | 'faq'>('guide');
   const [wipeDialogOpen, setWipeDialogOpen] = useState(false);
@@ -78,7 +81,7 @@ export default function App() {
                 ws.setActiveScreen('overview');
               }
             }}
-            onToggleTheme={() => ws.setThemeMode((m) => (m === 'light' ? 'dark' : 'light'))}
+            onToggleTheme={ws.handleToggleTheme}
             onChangeNetworkMode={(m) => void ws.handleChangeNetworkMode(m)}
             onChangeRefreshInterval={ws.handleChangeRefreshInterval}
             onRefreshRadarNow={ws.handleRefreshRadarNow}
@@ -135,7 +138,8 @@ export default function App() {
                   radarStatuses={ws.radarStatuses}
                   liveSearchResult={ws.liveSearchResult}
                   isLiveSearching={ws.isLiveSearching}
-                  preferredSubView={ws.preferredSubView}
+                  subViewRequest={ws.subViewRequest}
+                  advisorLookupRequest={advisorLookupRequest}
                   alertCvssThreshold={ws.alertCvssThreshold}
                   browserNotificationsEnabled={ws.browserNotificationsEnabled}
                   onChangeAlertCvssThreshold={ws.setAlertCvssThreshold}
@@ -188,7 +192,7 @@ export default function App() {
                       })
                     }
                     onGoToOverview={() => {
-                      ws.setPreferredSubView('repo');
+                      ws.requestSubView('repo');
                       ws.setActiveScreen('overview');
                     }}
                     onChangeNetworkMode={(m) => void ws.handleChangeNetworkMode(m)}
@@ -213,6 +217,27 @@ export default function App() {
                   setComparatorRuleId(ruleId);
                   setSelectedDetail(null);
                   ws.setActiveScreen('fixes');
+                }}
+                onCheckLatestVersion={(packageName, ecosystem) => {
+                  const validEcosystems: RegistryEcosystem[] = [
+                    'Maven',
+                    'npm',
+                    'PyPI',
+                    'Go',
+                    'crates.io',
+                    'NuGet',
+                  ];
+                  const nextEco = validEcosystems.includes(ecosystem as RegistryEcosystem)
+                    ? (ecosystem as RegistryEcosystem)
+                    : 'AUTO';
+                  setAdvisorLookupRequest((prev) => ({
+                    query: packageName,
+                    ecosystem: nextEco,
+                    seq: (prev?.seq ?? 0) + 1,
+                  }));
+                  setSelectedDetail(null);
+                  ws.requestSubView('advisor');
+                  ws.setActiveScreen('overview');
                 }}
               />
             )}

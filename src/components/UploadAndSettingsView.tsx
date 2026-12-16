@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardPaste,
@@ -6,10 +6,12 @@ import {
   Download,
   FileCode2,
   FolderUp,
+  Loader2,
   Lock,
   Package,
   Radio,
   RefreshCw,
+  Search,
   ShieldAlert,
   ShieldCheck,
   Sparkles,
@@ -26,6 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/src/components/ui/select';
+import { TablePagination } from '@/src/components/ui/table-pagination';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/src/components/ui/tabs';
 import { BUNDLED_CISA_KEV_CATALOG } from '@/src/data/cisa-kev-snapshot';
 import { getStorageStats } from '@/src/lib/indexeddb';
@@ -126,6 +129,35 @@ export function UploadAndSettingsView({
   }, [documents.length, packages.length]);
 
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [inventorySearch, setInventorySearch] = useState('');
+  const [inventoryEco, setInventoryEco] = useState('ALL');
+  const [inventoryPage, setInventoryPage] = useState(1);
+  const [inventoryPageSize, setInventoryPageSize] = useState(25);
+
+  const inventoryEcosystems = useMemo(
+    () => Array.from(new Set(packages.map((p) => p.ecosystem))).sort(),
+    [packages]
+  );
+
+  const filteredPackages = useMemo(() => {
+    const q = inventorySearch.trim().toLowerCase();
+    return packages.filter((p) => {
+      if (inventoryEco !== 'ALL' && p.ecosystem !== inventoryEco) return false;
+      if (!q) return true;
+      return `${p.name} ${p.version} ${p.ecosystem} ${p.sourceFile}`.toLowerCase().includes(q);
+    });
+  }, [packages, inventoryEco, inventorySearch]);
+
+  useEffect(() => {
+    setInventoryPage(1);
+  }, [inventorySearch, inventoryEco, packages.length]);
+
+  const inventoryTotalPages = Math.max(1, Math.ceil(filteredPackages.length / inventoryPageSize));
+  const safeInventoryPage = Math.min(inventoryPage, inventoryTotalPages);
+  const pagedPackages = useMemo(() => {
+    const start = (safeInventoryPage - 1) * inventoryPageSize;
+    return filteredPackages.slice(start, start + inventoryPageSize);
+  }, [filteredPackages, safeInventoryPage, inventoryPageSize]);
 
   const handleFileList = async (list: FileList | null) => {
     if (!list || list.length === 0) return;
@@ -210,9 +242,18 @@ export function UploadAndSettingsView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" onClick={() => void onLoadSampleSandbox()}>
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Load Sample Enterprise Repo</span>
+          <Button
+            type="button"
+            size="sm"
+            disabled={isScanning}
+            onClick={() => void onLoadSampleSandbox()}
+          >
+            {isScanning ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="h-3.5 w-3.5" />
+            )}
+            <span>{isScanning ? 'Loading Sample Repo...' : 'Load Sample Enterprise Repo'}</span>
           </Button>
           {documents.length > 0 && (
             <Button type="button" variant="outline" size="sm" onClick={onGoToOverview}>
@@ -446,36 +487,71 @@ export function UploadAndSettingsView({
           </div>
 
           <div className="rounded-lg border border-border bg-card overflow-hidden">
-            <div className="px-4 py-3 border-b border-border bg-muted/40 flex items-center gap-2 text-xs font-semibold text-foreground">
-              <Package className="h-4 w-4 text-blue-600 dark:text-blue-400" />
-              <span>Dependency &amp; Base Image Coordinates</span>
+            <div className="px-4 py-3 border-b border-border bg-muted/40 flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                <Package className="h-4 w-4 text-blue-600 dark:text-blue-400" />
+                <span>Dependency &amp; Base Image Coordinates ({filteredPackages.length})</span>
+              </div>
+              {packages.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative w-52">
+                    <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Input
+                      value={inventorySearch}
+                      onChange={(e) => setInventorySearch(e.target.value)}
+                      placeholder="Filter package or source..."
+                      aria-label="Filter parsed inventory"
+                      className="h-7 pl-8 text-xs bg-card"
+                    />
+                  </div>
+                  <div className="w-32">
+                    <Select value={inventoryEco} onValueChange={setInventoryEco}>
+                      <SelectTrigger className="h-7 text-xs bg-card" aria-label="Filter inventory ecosystem">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ALL">All Ecosystems</SelectItem>
+                        {inventoryEcosystems.map((eco) => (
+                          <SelectItem key={eco} value={eco}>
+                            {eco}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+              )}
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
+              <table className="w-full min-w-[640px] text-left border-collapse text-xs">
                 <thead>
                   <tr className="border-b border-border bg-muted/30 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                    <th className="py-2.5 px-4">Ecosystem</th>
-                    <th className="py-2.5 px-4">Package / Image</th>
-                    <th className="py-2.5 px-4">Resolved Version</th>
-                    <th className="py-2.5 px-4">Scope</th>
-                    <th className="py-2.5 px-4">Source File</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Ecosystem</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Package / Image</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Resolved Version</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Scope</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Source File</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {packages.length === 0 ? (
+                  {filteredPackages.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-muted-foreground">
-                        No packages parsed yet.
+                        {packages.length === 0
+                          ? 'No packages parsed yet.'
+                          : 'No packages match the current filter.'}
                       </td>
                     </tr>
                   ) : (
-                    packages.map((pkg) => (
+                    pagedPackages.map((pkg) => (
                       <tr key={pkg.id} className="hover:bg-muted/30">
-                        <td className="py-2.5 px-4 font-mono text-foreground">{pkg.ecosystem}</td>
-                        <td className="py-2.5 px-4 font-mono font-medium text-foreground">
+                        <td className="py-2.5 px-4 font-mono text-foreground whitespace-nowrap">
+                          {pkg.ecosystem}
+                        </td>
+                        <td className="py-2.5 px-4 font-mono font-medium text-foreground break-all">
                           {pkg.name}
                         </td>
-                        <td className="py-2.5 px-4 font-mono tabular-nums text-blue-700 dark:text-blue-400">
+                        <td className="py-2.5 px-4 font-mono tabular-nums text-blue-700 dark:text-blue-400 whitespace-nowrap">
                           {pkg.version}
                           {pkg.resolvedFromProperty && (
                             <span className="ml-1.5 text-[11px] text-muted-foreground">
@@ -483,7 +559,7 @@ export function UploadAndSettingsView({
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-4">
+                        <td className="py-2.5 px-4 whitespace-nowrap">
                           <span
                             className={cn(
                               'text-[11px] font-medium',
@@ -495,7 +571,7 @@ export function UploadAndSettingsView({
                             {pkg.scope}
                           </span>
                         </td>
-                        <td className="py-2.5 px-4 font-mono text-[11px] text-muted-foreground">
+                        <td className="py-2.5 px-4 font-mono text-[11px] text-muted-foreground whitespace-nowrap">
                           {pkg.sourceFile}
                         </td>
                       </tr>
@@ -504,6 +580,17 @@ export function UploadAndSettingsView({
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              totalItems={filteredPackages.length}
+              page={safeInventoryPage}
+              pageSize={inventoryPageSize}
+              itemLabel="packages"
+              onPageChange={setInventoryPage}
+              onPageSizeChange={(nextSize) => {
+                setInventoryPageSize(nextSize);
+                setInventoryPage(1);
+              }}
+            />
           </div>
         </TabsContent>
 
@@ -546,7 +633,9 @@ export function UploadAndSettingsView({
                       : 'text-blue-700 dark:text-blue-400'
                   )}
                 >
-                  {networkMode === 'AIR_GAPPED' ? 'Strict Air-Gapped' : 'Live OSV / NVD / KEV'}
+                  {networkMode === 'AIR_GAPPED'
+                    ? 'Strict Air-Gapped'
+                    : 'Live OSV / NVD / KEV / deps.dev'}
                 </span>
               </div>
 

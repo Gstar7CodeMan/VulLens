@@ -60,6 +60,8 @@ export function exportFindingsToCsv(
     'Severity',
     'CVSS',
     'CVE',
+    'Repository / Source',
+    'Vulnerability Type',
     'Package',
     'Ecosystem',
     'Scope',
@@ -83,10 +85,27 @@ export function exportFindingsToCsv(
 
   const rows = findings.map((f) => {
     const note = triageNotes[f.id];
+    const repoSource = f.vitRecord?.configurationItem
+      ? f.manifestSource || f.artifactSource
+        ? `${f.vitRecord.configurationItem} (${f.manifestSource || f.artifactSource})`
+        : f.vitRecord.configurationItem
+      : f.manifestSource || f.artifactSource || `${f.ecosystem} Workspace`;
+    const vulnType =
+      f.lifecycleState === 'BASE_IMAGE_RISK'
+        ? 'Container Base Image'
+        : f.lifecycleState === 'BUILD_DRIFT'
+        ? 'Build Drift (Stale Artifact)'
+        : f.scope === 'dev'
+        ? 'Dev / Test Dependency'
+        : f.lifecycleState === 'ACTIVE_VIT'
+        ? 'Runtime Dependency (Active VIT)'
+        : 'Runtime Dependency (Pre-VIT)';
     return [
       f.severity,
       f.cvssScore.toFixed(1),
       f.cveId,
+      repoSource,
+      vulnType,
       f.packageName,
       f.ecosystem,
       f.scope,

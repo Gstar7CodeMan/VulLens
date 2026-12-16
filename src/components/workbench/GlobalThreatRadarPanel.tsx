@@ -1,5 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Globe,
   Loader2,
@@ -27,6 +29,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/src/components/ui/select';
+import { TablePagination } from '@/src/components/ui/table-pagination';
 import { formatCountdown } from '@/src/lib/document-service';
 import type { LiveGlobalSearchResult, SourceFetchStatus } from '@/src/lib/threat-radar';
 import { cn } from '@/src/lib/utils';
@@ -147,14 +150,26 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
   ]);
   const [sortBy, setSortBy] = useState<'cvss' | 'epss' | 'modified'>('cvss');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const toggleSort = (field: 'cvss' | 'epss' | 'modified') => {
+    setPage(1);
     if (sortBy === field) {
       setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
     } else {
       setSortBy(field);
       setSortDir('desc');
     }
+  };
+
+  const renderSortIcon = (field: 'cvss' | 'epss' | 'modified') => {
+    if (sortBy !== field) return <ArrowUpDown className="h-3 w-3 opacity-60" />;
+    return sortDir === 'asc' ? (
+      <ArrowUp className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+    ) : (
+      <ArrowDown className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+    );
   };
 
   const sortedRadar = useMemo(() => {
@@ -165,6 +180,17 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
       return (a.cvssScore - b.cvssScore) * dir;
     });
   }, [filteredRadar, sortBy, sortDir]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [filteredRadar.length, activeProfileId, radarEcosystem, radarSeverity, radarKevOnly, liveSearchResult?.query]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedRadar.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedRadar = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return sortedRadar.slice(start, start + pageSize);
+  }, [sortedRadar, safePage, pageSize]);
 
   const handleSaveProfile = () => {
     const trimmed = newProfileName.trim();
@@ -455,40 +481,40 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
       {/* Radar Table */}
       <div className="rounded-lg border border-border bg-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full min-w-[760px] text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-[11px] font-semibold tracking-wide text-muted-foreground">
-                <th className="py-2.5 px-4">
+                <th className="py-2.5 px-4 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => toggleSort('cvss')}
                     className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                   >
                     <span>Severity &amp; CVSS</span>
-                    <ArrowUpDown className="h-3 w-3" />
+                    {renderSortIcon('cvss')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4">CVE &amp; Package</th>
-                <th className="py-2.5 px-4">Ecosystem</th>
-                <th className="py-2.5 px-4">
+                <th className="py-2.5 px-4 whitespace-nowrap">CVE &amp; Package</th>
+                <th className="py-2.5 px-4 whitespace-nowrap">Ecosystem</th>
+                <th className="py-2.5 px-4 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => toggleSort('epss')}
                     className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                   >
                     <span>EPSS &amp; KEV</span>
-                    <ArrowUpDown className="h-3 w-3" />
+                    {renderSortIcon('epss')}
                   </button>
                 </th>
-                <th className="py-2.5 px-4">Fixed Version</th>
-                <th className="py-2.5 px-4">
+                <th className="py-2.5 px-4 whitespace-nowrap">Fixed Version</th>
+                <th className="py-2.5 px-4 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => toggleSort('modified')}
                     className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                   >
                     <span>Source &amp; Updated</span>
-                    <ArrowUpDown className="h-3 w-3" />
+                    {renderSortIcon('modified')}
                   </button>
                 </th>
               </tr>
@@ -501,7 +527,7 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
                   </td>
                 </tr>
               ) : (
-                sortedRadar.map((item) => {
+                pagedRadar.map((item) => {
                   const inRepoCve = repoCveSet.has(item.cveId.toUpperCase());
                   const pkgLower = item.packageName.toLowerCase();
                   const pkgArtifact = pkgLower.includes(':') ? pkgLower.split(':')[1] : pkgLower;
@@ -589,6 +615,17 @@ export const GlobalThreatRadarPanel = React.memo(function GlobalThreatRadarPanel
             </tbody>
           </table>
         </div>
+        <TablePagination
+          totalItems={sortedRadar.length}
+          page={safePage}
+          pageSize={pageSize}
+          itemLabel="advisories"
+          onPageChange={setPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize);
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* Save Custom Tech Stack Profile Dialog */}

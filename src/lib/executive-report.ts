@@ -36,8 +36,38 @@ export interface ExecutiveOwaspRow {
   readonly samplePackages: string[];
 }
 
+export interface ExecutivePivotRow {
+  readonly key: string;
+  readonly label: string;
+  readonly totalFindings: number;
+  readonly criticalCount: number;
+  readonly highCount: number;
+  readonly mediumLowCount: number;
+  readonly kevCount: number;
+  readonly overdueCount: number;
+  readonly quickFixCount: number;
+  readonly avgAgingDays: number;
+}
+
+export function getFindingRepoSource(f: CorrelatedFinding): string {
+  const manifest = f.manifestSource || f.artifactSource;
+  const ci = f.vitRecord?.configurationItem;
+  if (ci && manifest) return `${ci} (${manifest})`;
+  if (manifest) return manifest;
+  if (ci) return ci;
+  return `${f.ecosystem} Workspace`;
+}
+
+export function getFindingVulnerabilityType(f: CorrelatedFinding): string {
+  if (f.lifecycleState === 'BASE_IMAGE_RISK') return 'Container Base Image';
+  if (f.lifecycleState === 'BUILD_DRIFT') return 'Build Drift (Stale Artifact)';
+  if (f.scope === 'dev') return 'Dev / Test Dependency';
+  if (f.lifecycleState === 'ACTIVE_VIT') return 'Runtime Dependency (Active VIT)';
+  return 'Runtime Dependency (Pre-VIT)';
+}
+
 export interface ExecutiveSecurityReport {
-  readonly schemaVersion: '1.0.0';
+  readonly schemaVersion: '1.1.0';
   readonly reportTitle: string;
   readonly generatedAt: string;
   readonly executionContext: {
@@ -87,6 +117,9 @@ export interface ExecutiveSecurityReport {
     readonly maxAgingDays: number;
     readonly linkedSecureCodeGuides: number;
   };
+  readonly repoBreakdown: ExecutivePivotRow[];
+  readonly vulnerabilityTypeBreakdown: ExecutivePivotRow[];
+  readonly ecosystemBreakdown: ExecutivePivotRow[];
   readonly teamBacklogSummary: Array<{
     readonly assignmentGroup: string;
     readonly totalFindings: number;
@@ -110,6 +143,8 @@ export interface ExecutiveSecurityReport {
     readonly advisoryId: string;
     readonly packageName: string;
     readonly ecosystem: string;
+    readonly repoSource: string;
+    readonly vulnerabilityType: string;
     readonly scope: 'runtime' | 'dev';
     readonly severity: string;
     readonly cvssScore: number;
@@ -428,6 +463,75 @@ export function buildExecutiveSecurityReport(
     }))
     .sort((a, b) => b.overdueCount - a.overdueCount || b.kevCount - a.kevCount || b.totalFindings - a.totalFindings);
 
+  const buildPivot = (
+    keyFn: (f: CorrelatedFinding) => { key: string; label: string }
+  ): ExecutivePivotRow[] => {
+    const map = new Map<
+      string,
+      {
+        label: string;
+        total: number;
+        crit: number;
+        high: number;
+        medLow: number;
+        kev: number;
+        overdue: number;
+        quickFix: number;
+        ageSum: number;
+      }
+    >();
+    for (const f of sortedFindings) {
+      const { key, label } = keyFn(f);
+      const row = map.get(key) || {
+        label,
+        total: 0,
+        crit: 0,
+        high: 0,
+        medLow: 0,
+        kev: 0,
+        overdue: 0,
+        quickFix: 0,
+        ageSum: 0,
+      };
+      row.total += 1;
+      if (f.severity === 'CRITICAL') row.crit += 1;
+      else if (f.severity === 'HIGH') row.high += 1;
+      else row.medLow += 1;
+      if (f.kevEntry) row.kev += 1;
+      if (typeof f.slaDaysRemaining === 'number' && f.slaDaysRemaining < 0) row.overdue += 1;
+      if (f.fixEffort === 'Quick Patch' || f.fixEffort === 'CI Rebuild') row.quickFix += 1;
+      row.ageSum += f.agingDays ?? 0;
+      map.set(key, row);
+    }
+    return Array.from(map.entries())
+      .map(([key, d]) => ({
+        key,
+        label: d.label,
+        totalFindings: d.total,
+        criticalCount: d.crit,
+        highCount: d.high,
+        mediumLowCount: d.medLow,
+        kevCount: d.kev,
+        overdueCount: d.overdue,
+        quickFixCount: d.quickFix,
+        avgAgingDays: d.total > 0 ? Math.round(d.ageSum / d.total) : 0,
+      }))
+      .sort((a, b) => b.criticalCount - a.criticalCount || b.kevCount - a.kevCount || b.totalFindings - a.totalFindings);
+  };
+
+  const repoBreakdown = buildPivot((f) => {
+    const label = getFindingRepoSource(f);
+    return { key: label, label };
+  });
+  const vulnerabilityTypeBreakdown = buildPivot((f) => {
+    const label = getFindingVulnerabilityType(f);
+    return { key: label, label };
+  });
+  const ecosystemBreakdown = buildPivot((f) => ({
+    key: f.ecosystem,
+    label: f.ecosystem,
+  }));
+
   // Network audit attestation
   const auditEntries = getNetworkAuditLog();
   const totalOutboundBytesLogged = auditEntries.reduce((sum, e) => sum + (e.bytesSent ?? 0), 0);
@@ -437,7 +541,7 @@ export function buildExecutiveSecurityReport(
   ).length;
 
   return {
-    schemaVersion: '1.0.0',
+    schemaVersion: '1.1.0',
     reportTitle: 'VulnLens Executive Vulnerability Intelligence Security Report',
     generatedAt,
     executionContext: {
@@ -477,6 +581,9 @@ export function buildExecutiveSecurityReport(
       maxAgingDays,
       linkedSecureCodeGuides,
     },
+    repoBreakdown,
+    vulnerabilityTypeBreakdown,
+    ecosystemBreakdown,
     teamBacklogSummary,
     effortBreakdown,
     owaspBreakdown,
@@ -488,6 +595,8 @@ export function buildExecutiveSecurityReport(
         advisoryId: f.advisoryId,
         packageName: f.packageName,
         ecosystem: f.ecosystem,
+        repoSource: getFindingRepoSource(f),
+        vulnerabilityType: getFindingVulnerabilityType(f),
         scope: f.scope,
         severity: f.severity,
         cvssScore: Number(f.cvssScore.toFixed(1)),
@@ -778,6 +887,91 @@ export async function exportExecutiveReportPdf(input: ExecutiveReportInput): Pro
 
   y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 110;
   y += 18;
+
+  // --- Repository & Vulnerability Type Pivot Breakdown (for Managers) ---
+  if (report.repoBreakdown.length > 0) {
+    if (y > pageHeight - 150) {
+      doc.addPage();
+      y = margin;
+    }
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.text('Repository / Manifest Exposure Pivot', margin, y);
+    y += 8;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin },
+      theme: 'grid',
+      headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 7.8 },
+      bodyStyles: { fontSize: 7.6, textColor: [30, 41, 59] },
+      head: [['Repository / Source Manifest', 'Total', 'Crit', 'High', 'Med/Low', 'KEV', 'Overdue', 'Avg Age']],
+      body: report.repoBreakdown.map((r) => [
+        cleanText(r.label, 42),
+        String(r.totalFindings),
+        String(r.criticalCount),
+        String(r.highCount),
+        String(r.mediumLowCount),
+        String(r.kevCount),
+        String(r.overdueCount),
+        `${r.avgAgingDays}d`,
+      ]),
+      columnStyles: {
+        1: { halign: 'center', cellWidth: 38 },
+        2: { halign: 'center', cellWidth: 36, fontStyle: 'bold' },
+        3: { halign: 'center', cellWidth: 36 },
+        4: { halign: 'center', cellWidth: 46 },
+        5: { halign: 'center', cellWidth: 36 },
+        6: { halign: 'center', cellWidth: 46 },
+        7: { halign: 'center', cellWidth: 44 },
+      },
+    });
+    y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 90;
+    y += 16;
+  }
+
+  if (report.vulnerabilityTypeBreakdown.length > 0) {
+    if (y > pageHeight - 150) {
+      doc.addPage();
+      y = margin;
+    }
+    doc.setTextColor(15, 23, 42);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.text('Vulnerability Classification Pivot (by Type)', margin, y);
+    y += 8;
+
+    autoTable(doc, {
+      startY: y,
+      margin: { left: margin, right: margin },
+      theme: 'grid',
+      headStyles: { fillColor: [30, 41, 59], textColor: 255, fontSize: 7.8 },
+      bodyStyles: { fontSize: 7.6, textColor: [30, 41, 59] },
+      head: [['Vulnerability Type / Class', 'Total', 'Crit', 'High', 'Med/Low', 'KEV', 'Quick Fixes', 'Avg Age']],
+      body: report.vulnerabilityTypeBreakdown.map((t) => [
+        cleanText(t.label, 42),
+        String(t.totalFindings),
+        String(t.criticalCount),
+        String(t.highCount),
+        String(t.mediumLowCount),
+        String(t.kevCount),
+        String(t.quickFixCount),
+        `${t.avgAgingDays}d`,
+      ]),
+      columnStyles: {
+        1: { halign: 'center', cellWidth: 38 },
+        2: { halign: 'center', cellWidth: 36, fontStyle: 'bold' },
+        3: { halign: 'center', cellWidth: 36 },
+        4: { halign: 'center', cellWidth: 46 },
+        5: { halign: 'center', cellWidth: 36 },
+        6: { halign: 'center', cellWidth: 52 },
+        7: { halign: 'center', cellWidth: 44 },
+      },
+    });
+    y = (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y + 90;
+    y += 16;
+  }
 
   // --- Team Ownership & SLA Rollup (for Engineering Managers & Leadership) ---
   if (report.teamBacklogSummary.length > 0) {

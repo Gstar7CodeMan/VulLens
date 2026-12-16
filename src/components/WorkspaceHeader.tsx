@@ -296,14 +296,14 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
           </nav>
 
           {/* Left: Role Persona Segmented Control */}
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <span className="text-[11px] font-medium text-muted-foreground hidden sm:inline">
+          <div className="flex items-center gap-2.5 min-w-0 max-w-full">
+            <span className="text-[11px] font-medium text-muted-foreground hidden md:inline shrink-0">
               Profile:
             </span>
             <div
               role="group"
               aria-label="Workspace role profile"
-              className="hidden sm:inline-flex items-center rounded-md border border-border bg-card p-0.5"
+              className="hidden md:inline-flex items-center rounded-md border border-border bg-card p-0.5 max-w-full overflow-x-auto"
             >
               {ROLE_OPTIONS.map((role) => {
                 const Icon = role.icon;
@@ -332,7 +332,7 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
                 );
               })}
             </div>
-            <div className="sm:hidden w-36">
+            <div className="md:hidden w-40">
               <Select value={userRole} onValueChange={(v) => onChangeRole(v as UserRole)}>
                 <SelectTrigger className="h-7 text-xs bg-card" aria-label="Select role profile">
                   <SelectValue />
@@ -349,7 +349,7 @@ export const WorkspaceHeader = React.memo(function WorkspaceHeader({
           </div>
 
           {/* Right: Live Feed Status + Refresh Frequency + Test Button */}
-          <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs min-w-0">
             <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
               {networkMode === 'LIVE_OSV' ? (
                 <>

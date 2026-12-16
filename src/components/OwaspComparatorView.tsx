@@ -70,6 +70,7 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
         onValueChange={(v) => {
           const next = v as typeof activeTab;
           setActiveTab(next);
+          setSearch('');
           if (next !== 'owasp-map') {
             const first = SECURE_CODING_RULES.find((r) => r.language === next);
             if (first) setSelectedRuleId(first.id);
@@ -77,21 +78,24 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
         }}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList>
-            <TabsTrigger value="java-spring">Java / Spring</TabsTrigger>
-            <TabsTrigger value="typescript-node">TypeScript / Node</TabsTrigger>
-            <TabsTrigger value="python-api">Python API</TabsTrigger>
-            <TabsTrigger value="dockerfile">Dockerfile</TabsTrigger>
-            <TabsTrigger value="owasp-map">OWASP Top 10 Matrix</TabsTrigger>
-          </TabsList>
+          <div className="max-w-full overflow-x-auto">
+            <TabsList>
+              <TabsTrigger value="java-spring">Java / Spring</TabsTrigger>
+              <TabsTrigger value="typescript-node">TypeScript / Node</TabsTrigger>
+              <TabsTrigger value="python-api">Python API</TabsTrigger>
+              <TabsTrigger value="dockerfile">Dockerfile</TabsTrigger>
+              <TabsTrigger value="owasp-map">OWASP Top 10 Matrix</TabsTrigger>
+            </TabsList>
+          </div>
 
           {activeTab !== 'owasp-map' && (
-            <div className="relative w-64">
+            <div className="relative w-full sm:w-64">
               <Search className="h-3.5 w-3.5 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Filter by CVE, CWE, package..."
+                aria-label="Filter secure coding rules"
                 className="pl-8"
               />
             </div>
@@ -103,10 +107,17 @@ export function OwaspComparatorView({ initialRuleId }: OwaspComparatorViewProps)
           <TabsContent key={langTab} value={langTab}>
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               {/* Left Rule Selector List */}
-              <div className="lg:col-span-4 rounded-lg border border-border bg-card divide-y divide-border overflow-hidden">
+              <div className="lg:col-span-4 rounded-lg border border-border bg-card divide-y divide-border overflow-hidden lg:max-h-[calc(100vh-14rem)] lg:overflow-y-auto">
                 {rulesForTab.length === 0 ? (
-                  <div className="p-6 text-xs text-muted-foreground text-center">
-                    No rules match &ldquo;{search}&rdquo;.
+                  <div className="p-6 text-xs text-muted-foreground text-center space-y-2">
+                    <div>No rules match &ldquo;{search}&rdquo;.</div>
+                    <button
+                      type="button"
+                      onClick={() => setSearch('')}
+                      className="text-blue-700 dark:text-blue-400 font-medium hover:underline cursor-pointer"
+                    >
+                      Clear filter
+                    </button>
                   </div>
                 ) : (
                   rulesForTab.map((rule) => {

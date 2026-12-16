@@ -138,8 +138,9 @@ export function HelpFaqDialog({
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
                   Switch between <strong>Developer</strong>, <strong>Architect</strong>,{' '}
-                  <strong>Product Owner</strong>, and <strong>Security Eng</strong> in the top bar
-                  to tailor KPIs and table columns to your job.
+                  <strong>Product Owner</strong>, <strong>Manager</strong>, and{' '}
+                  <strong>Security Eng</strong> in the top bar to tailor KPIs, pivots, and table
+                  columns to your role.
                 </p>
               </div>
 
@@ -169,12 +170,13 @@ export function HelpFaqDialog({
 
               <div className="rounded-lg border border-border bg-muted/30 p-3.5 space-y-1">
                 <div className="text-xs font-semibold text-foreground">
-                  4. Export Summary &amp; Code Fixes
+                  4. Export Reports, Check Versions &amp; Patch Code
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Click any finding for copy-ready manifest patches &amp; OWASP code diffs, or use
-                  the <strong>CVSS ≥ {cvssThreshold.toFixed(1)} Summary Card</strong> to download a
-                  report or open a pre-filled email draft.
+                  Click any finding for copy-ready patches &amp; OWASP diffs, check latest safe
+                  versions in <strong>Library Version Advisor</strong>, or export{' '}
+                  <strong>Executive PDF / JSON / SARIF / CycloneDX</strong> and{' '}
+                  <strong>CVSS ≥ {cvssThreshold.toFixed(1)}</strong> summaries.
                 </p>
               </div>
             </div>

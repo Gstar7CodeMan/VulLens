@@ -6,6 +6,7 @@ import {
   ExternalLink,
   FileJson,
   FileText,
+  Package,
   Save,
   ShieldAlert,
 } from 'lucide-react';
@@ -47,6 +48,7 @@ interface FindingDetailDrawerProps {
   onClose: () => void;
   onSaveTriageNote: (note: TriageNote) => void;
   onOpenComparatorRule: (ruleId: string) => void;
+  onCheckLatestVersion?: (packageName: string, ecosystem: string) => void;
 }
 
 const LIFECYCLE_META: Record<
@@ -90,6 +92,7 @@ export function FindingDetailDrawer({
   onClose,
   onSaveTriageNote,
   onOpenComparatorRule,
+  onCheckLatestVersion,
 }: FindingDetailDrawerProps) {
   const [status, setStatus] = useState<TriageStatus>('OPEN');
   const [owner, setOwner] = useState('');
@@ -194,10 +197,23 @@ export function FindingDetailDrawer({
         </SheetHeader>
 
         <div className="flex-1 overflow-y-auto px-6 py-5 space-y-6">
-          {/* Quick Export Actions */}
+          {/* Quick Export & Advisor Actions */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
-            <span className="text-xs font-medium text-muted-foreground">Export Ticket Payload</span>
+            <span className="text-xs font-medium text-muted-foreground">Quick Actions</span>
             <div className="flex flex-wrap items-center gap-2">
+              {onCheckLatestVersion &&
+                ['Maven', 'npm', 'PyPI', 'Go', 'crates.io', 'NuGet'].includes(finding.ecosystem) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2.5 text-[11px]"
+                    onClick={() => onCheckLatestVersion(finding.packageName, finding.ecosystem)}
+                  >
+                    <Package className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                    <span>Check Latest Safe Version</span>
+                  </Button>
+                )}
               <CopyButton text={githubIssueMd} label="Copy GitHub Issue" />
               <CopyButton text={adoWorkItemMd} label="Copy Azure DevOps" />
               <Button

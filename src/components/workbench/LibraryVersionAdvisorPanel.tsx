@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
@@ -34,10 +34,17 @@ import {
 import { cn } from '@/src/lib/utils';
 import type { CorrelatedFinding, NetworkMode, ParsedPackage } from '@/src/types/vulnlens';
 
+export interface AdvisorLookupRequest {
+  readonly query: string;
+  readonly ecosystem: RegistryEcosystem | 'AUTO';
+  readonly seq: number;
+}
+
 interface LibraryVersionAdvisorPanelProps {
   readonly networkMode: NetworkMode;
   readonly packages: ParsedPackage[];
   readonly findings: CorrelatedFinding[];
+  readonly initialLookup?: AdvisorLookupRequest | null;
   readonly onSearchGlobalCves: (query: string) => void;
 }
 
@@ -45,6 +52,7 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
   networkMode,
   packages,
   findings,
+  initialLookup,
   onSearchGlobalCves,
 }: LibraryVersionAdvisorPanelProps) {
   const [query, setQuery] = useState('');
@@ -101,6 +109,14 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
     },
     [networkMode, packages]
   );
+
+  const lastProcessedSeqRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (!initialLookup || initialLookup.seq === lastProcessedSeqRef.current) return;
+    lastProcessedSeqRef.current = initialLookup.seq;
+    void runLookup(initialLookup.query, initialLookup.ecosystem);
+  }, [initialLookup, runLookup]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -489,15 +505,15 @@ export const LibraryVersionAdvisorPanel = React.memo(function LibraryVersionAdvi
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full min-w-[680px] text-xs border-collapse">
               <thead>
                 <tr className="border-b border-border bg-muted/40 text-left text-[11px] font-medium text-muted-foreground">
-                  <th className="px-4 py-2">Package</th>
-                  <th className="px-3 py-2">Ecosystem</th>
-                  <th className="px-3 py-2">Installed</th>
-                  <th className="px-3 py-2">Latest Stable</th>
-                  <th className="px-3 py-2">Status</th>
-                  <th className="px-4 py-2 text-right">Action</th>
+                  <th className="px-4 py-2 whitespace-nowrap">Package</th>
+                  <th className="px-3 py-2 whitespace-nowrap">Ecosystem</th>
+                  <th className="px-3 py-2 whitespace-nowrap">Installed</th>
+                  <th className="px-3 py-2 whitespace-nowrap">Latest Stable</th>
+                  <th className="px-3 py-2 whitespace-nowrap">Status</th>
+                  <th className="px-4 py-2 text-right whitespace-nowrap">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border/70">

@@ -1,6 +1,8 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowDown,
   ArrowRight,
+  ArrowUp,
   ArrowUpDown,
   Code2,
   Filter,
@@ -19,6 +21,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/src/components/ui/select';
+import { TablePagination } from '@/src/components/ui/table-pagination';
+import {
+  getFindingRepoSource,
+  getFindingVulnerabilityType,
+} from '@/src/lib/executive-report';
 import { cn } from '@/src/lib/utils';
 import type {
   CorrelatedFinding,
@@ -135,14 +142,26 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [sortField, setSortField] = useState<SortField>('cvss');
   const [sortDir, setSortDir] = useState<SortDirection>('desc');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const toggleSort = (field: SortField) => {
+    setPage(1);
     if (sortField === field) {
       setSortDir((d) => (d === 'desc' ? 'asc' : 'desc'));
     } else {
       setSortField(field);
       setSortDir(field === 'package' ? 'asc' : 'desc');
     }
+  };
+
+  const renderSortIcon = (field: SortField) => {
+    if (sortField !== field) return <ArrowUpDown className="h-3 w-3 opacity-60" />;
+    return sortDir === 'asc' ? (
+      <ArrowUp className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+    ) : (
+      <ArrowDown className="h-3 w-3 text-blue-600 dark:text-blue-400" />
+    );
   };
 
   const sortedFindings = useMemo(() => {
@@ -157,6 +176,18 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
       return (a.cvssScore - b.cvssScore) * dir;
     });
   }, [filteredFindings, sortDir, sortField]);
+
+  // Reset pagination cleanly when filters, role, or dataset shrink
+  useEffect(() => {
+    setPage(1);
+  }, [filteredFindings.length, userRole, repoSearch, severityFilter, lifecycleFilter, kevOnly]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedFindings.length / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const pagedFindings = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return sortedFindings.slice(start, start + pageSize);
+  }, [sortedFindings, safePage, pageSize]);
 
   const handleRowKeyDown = (
     e: React.KeyboardEvent<HTMLTableRowElement>,
@@ -358,98 +389,125 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
       {/* Role-Adapted Findings Data Grid */}
       <div className="rounded-lg border border-border bg-card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+          <table className="w-full min-w-[780px] text-left border-collapse">
             <thead>
               <tr className="border-b border-border bg-muted/50 text-[11px] font-semibold tracking-wide text-muted-foreground">
-                <th className="py-2.5 px-4">
+                <th className="py-2.5 px-4 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => toggleSort('cvss')}
                     className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                   >
                     <span>Severity &amp; CVSS</span>
-                    <ArrowUpDown className="h-3 w-3" />
+                    {renderSortIcon('cvss')}
                   </button>
                 </th>
                 {userRole === 'dev' && (
                   <>
-                    <th className="py-2.5 px-4">
+                    <th className="py-2.5 px-4 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => toggleSort('package')}
                         className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                       >
                         <span>Package &amp; CVE</span>
-                        <ArrowUpDown className="h-3 w-3" />
+                        {renderSortIcon('package')}
                       </button>
                     </th>
-                    <th className="py-2.5 px-4">Version Upgrade</th>
-                    <th className="py-2.5 px-4">Action &amp; Effort</th>
-                    <th className="py-2.5 px-4">
+                    <th className="py-2.5 px-4 whitespace-nowrap">Version Upgrade</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Action &amp; Effort</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => toggleSort('age')}
                         className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                       >
                         <span>First Found &amp; Age</span>
-                        <ArrowUpDown className="h-3 w-3" />
+                        {renderSortIcon('age')}
                       </button>
                     </th>
-                    <th className="py-2.5 px-4">Secure Code</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Secure Code</th>
                   </>
                 )}
                 {userRole === 'architect' && (
                   <>
-                    <th className="py-2.5 px-4">Component &amp; Ecosystem</th>
-                    <th className="py-2.5 px-4">OWASP Top 10 / ASVS</th>
-                    <th className="py-2.5 px-4">Architectural Risk</th>
-                    <th className="py-2.5 px-4">
+                    <th className="py-2.5 px-4 whitespace-nowrap">Component &amp; Ecosystem</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">OWASP Top 10 / ASVS</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Architectural Risk</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => toggleSort('age')}
                         className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                       >
                         <span>First Found &amp; Age</span>
-                        <ArrowUpDown className="h-3 w-3" />
+                        {renderSortIcon('age')}
                       </button>
                     </th>
-                    <th className="py-2.5 px-4">Recommended Target</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Recommended Target</th>
                   </>
                 )}
                 {userRole === 'po' && (
                   <>
-                    <th className="py-2.5 px-4">Business Impact &amp; Component</th>
-                    <th className="py-2.5 px-4">Owner / Team</th>
-                    <th className="py-2.5 px-4">
+                    <th className="py-2.5 px-4 whitespace-nowrap">Business Impact &amp; Component</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Owner / Team</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => toggleSort('age')}
                         className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                       >
                         <span>First Found &amp; Age</span>
-                        <ArrowUpDown className="h-3 w-3" />
+                        {renderSortIcon('age')}
                       </button>
                     </th>
-                    <th className="py-2.5 px-4">SLA &amp; ServiceNow</th>
-                    <th className="py-2.5 px-4">Status</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">SLA &amp; ServiceNow</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Status</th>
+                  </>
+                )}
+                {userRole === 'manager' && (
+                  <>
+                    <th className="py-2.5 px-4 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort('package')}
+                        className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                      >
+                        <span>Repo, Package &amp; Type</span>
+                        {renderSortIcon('package')}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Team &amp; VIT</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Fix Effort &amp; Target</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort('age')}
+                        className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
+                      >
+                        <span>SLA &amp; Age</span>
+                        {renderSortIcon('age')}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Status &amp; OWASP</th>
                   </>
                 )}
                 {userRole === 'seceng' && (
                   <>
-                    <th className="py-2.5 px-4">CVE / EPSS</th>
-                    <th className="py-2.5 px-4">Package &amp; Lineage</th>
-                    <th className="py-2.5 px-4">Lifecycle &amp; KEV</th>
-                    <th className="py-2.5 px-4">
+                    <th className="py-2.5 px-4 whitespace-nowrap">CVE / EPSS</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Package &amp; Lineage</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">Lifecycle &amp; KEV</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">
                       <button
                         type="button"
                         onClick={() => toggleSort('age')}
                         className="inline-flex items-center gap-1 hover:text-foreground cursor-pointer"
                       >
                         <span>First Found &amp; Age</span>
-                        <ArrowUpDown className="h-3 w-3" />
+                        {renderSortIcon('age')}
                       </button>
                     </th>
-                    <th className="py-2.5 px-4">ServiceNow VIT / CI</th>
+                    <th className="py-2.5 px-4 whitespace-nowrap">ServiceNow VIT / CI</th>
                   </>
                 )}
               </tr>
@@ -472,7 +530,7 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
                   </td>
                 </tr>
               ) : (
-                sortedFindings.map((f) => {
+                pagedFindings.map((f) => {
                   const note = triageNotes[f.id];
                   const lc = LIFECYCLE_LABEL[f.lifecycleState];
                   const epssPct = (
@@ -676,6 +734,65 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
                         </>
                       )}
 
+                      {userRole === 'manager' && (
+                        <>
+                          <td className="py-3 px-4 align-top max-w-sm">
+                            <div className="font-mono font-medium text-foreground truncate">
+                              {getFindingRepoSource(f)}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-muted-foreground flex flex-wrap items-center gap-1.5">
+                              <span className={cn('font-medium', lc.colorClass)}>
+                                {getFindingVulnerabilityType(f)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono text-foreground/85">{f.packageName}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-mono">{f.cveId}</span>
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 align-top whitespace-nowrap">
+                            <div className="font-medium text-foreground">
+                              {note?.owner || f.vitRecord?.assignmentGroup || 'Unassigned / Pre-VIT'}
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                              {f.vitRecord?.vitNumber || 'Pre-VIT Warning'} · {f.ecosystem}
+                            </div>
+                          </td>
+                          <td className="py-3 px-4 align-top whitespace-nowrap">
+                            <div
+                              className={cn(
+                                'font-medium',
+                                f.fixEffort === 'Quick Patch' || f.fixEffort === 'CI Rebuild'
+                                  ? 'text-emerald-700 dark:text-emerald-400'
+                                  : f.fixEffort === 'Major Upgrade'
+                                  ? 'text-rose-700 dark:text-rose-400'
+                                  : 'text-blue-700 dark:text-blue-400'
+                              )}
+                            >
+                              {f.fixEffort || 'Quick Patch'}
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
+                              {f.manifestVersion || f.artifactVersion || '—'} →{' '}
+                              <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                                {f.fixedVersion || 'Verify'}
+                              </span>
+                            </div>
+                          </td>
+                          {agingCell}
+                          <td className="py-3 px-4 align-top whitespace-nowrap">
+                            <div className="font-medium text-foreground">
+                              {note?.status
+                                ? note.status.replace('_', ' ')
+                                : f.vitRecord?.state || 'Open'}
+                            </div>
+                            <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                              {f.owaspCategory}
+                              {f.slaDueDate ? ` · Due ${f.slaDueDate}` : ''}
+                            </div>
+                          </td>
+                        </>
+                      )}
+
                       {userRole === 'seceng' && (
                         <>
                           <td className="py-3 px-4 align-top whitespace-nowrap">
@@ -725,6 +842,19 @@ export const RepoFindingsTable = React.memo(function RepoFindingsTable({
             </tbody>
           </table>
         </div>
+        {!isScanning && (
+          <TablePagination
+            totalItems={sortedFindings.length}
+            page={safePage}
+            pageSize={pageSize}
+            itemLabel="findings"
+            onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+          />
+        )}
       </div>
     </div>
   );

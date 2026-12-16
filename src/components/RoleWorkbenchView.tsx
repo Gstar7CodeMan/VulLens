@@ -24,13 +24,22 @@ import {
   ALL_ECOSYSTEMS,
   GlobalThreatRadarPanel,
 } from '@/src/components/workbench/GlobalThreatRadarPanel';
-import { LibraryVersionAdvisorPanel } from '@/src/components/workbench/LibraryVersionAdvisorPanel';
-import { ManagerMetricsPanel } from '@/src/components/workbench/ManagerMetricsPanel';
+import {
+  type AdvisorLookupRequest,
+  LibraryVersionAdvisorPanel,
+} from '@/src/components/workbench/LibraryVersionAdvisorPanel';
+import {
+  ManagerMetricsPanel,
+  type ManagerPivotFilter,
+} from '@/src/components/workbench/ManagerMetricsPanel';
 import { RepoFindingsTable } from '@/src/components/workbench/RepoFindingsTable';
+import type { SubViewRequest } from '@/src/hooks/useVulnLensWorkspace';
 import {
   buildExecutiveSecurityReport,
   exportExecutiveReportJson,
   exportExecutiveReportPdf,
+  getFindingRepoSource,
+  getFindingVulnerabilityType,
 } from '@/src/lib/executive-report';
 import {
   exportActionPlanToMarkdown,
@@ -74,7 +83,8 @@ interface RoleWorkbenchViewProps {
   readonly radarStatuses: SourceFetchStatus[];
   readonly liveSearchResult: LiveGlobalSearchResult | null;
   readonly isLiveSearching: boolean;
-  readonly preferredSubView?: 'repo' | 'radar';
+  readonly subViewRequest?: SubViewRequest;
+  readonly advisorLookupRequest?: AdvisorLookupRequest | null;
   readonly alertCvssThreshold: number;
   readonly browserNotificationsEnabled: boolean;
   readonly onChangeAlertCvssThreshold: (threshold: number) => void;
@@ -158,7 +168,8 @@ export function RoleWorkbenchView({
   radarStatuses,
   liveSearchResult,
   isLiveSearching,
-  preferredSubView,
+  subViewRequest,
+  advisorLookupRequest,
   alertCvssThreshold,
   browserNotificationsEnabled,
   onChangeAlertCvssThreshold,
@@ -177,14 +188,14 @@ export function RoleWorkbenchView({
   onGoToUpload,
 }: RoleWorkbenchViewProps) {
   const [subView, setSubView] = useState<'repo' | 'radar' | 'advisor'>(
-    preferredSubView || (findings.length > 0 ? 'repo' : 'radar')
+    subViewRequest?.view || (findings.length > 0 ? 'repo' : 'radar')
   );
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (preferredSubView) setSubView(preferredSubView);
-  }, [preferredSubView]);
+    if (subViewRequest) setSubView(subViewRequest.view);
+  }, [subViewRequest]);
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -217,6 +228,7 @@ export function RoleWorkbenchView({
   const [groupFilter, setGroupFilter] = useState('ALL');
   const [stateFilter, setStateFilter] = useState('ALL');
   const [owaspFilter, setOwaspFilter] = useState('ALL');
+  const [pivotFilter, setPivotFilter] = useState<ManagerPivotFilter | null>(null);
 
   // Radar filters
   const [radarSearch, setRadarSearch] = useState('');
@@ -234,6 +246,7 @@ export function RoleWorkbenchView({
     setGroupFilter('ALL');
     setStateFilter('ALL');
     setOwaspFilter('ALL');
+    setPivotFilter(null);
   }, []);
 
   // Reset stale filters whenever the user switches role profile
@@ -308,6 +321,25 @@ export function RoleWorkbenchView({
       if (groupFilter !== 'ALL' && f.vitRecord?.assignmentGroup !== groupFilter) return false;
       if (stateFilter !== 'ALL' && f.vitRecord?.state !== stateFilter) return false;
       if (owaspFilter !== 'ALL' && f.owaspCategory !== owaspFilter) return false;
+      if (pivotFilter) {
+        if (pivotFilter.dimension === 'repo' && getFindingRepoSource(f) !== pivotFilter.value) {
+          return false;
+        }
+        if (
+          pivotFilter.dimension === 'type' &&
+          getFindingVulnerabilityType(f) !== pivotFilter.value
+        ) {
+          return false;
+        }
+        if (pivotFilter.dimension === 'team') {
+          const teamName =
+            triageNotes[f.id]?.owner || f.vitRecord?.assignmentGroup || 'Unassigned / Pre-VIT';
+          if (teamName !== pivotFilter.value) return false;
+        }
+        if (pivotFilter.dimension === 'ecosystem' && f.ecosystem !== pivotFilter.value) {
+          return false;
+        }
+      }
       if (!q) return true;
       return [
         f.cveId,
@@ -316,6 +348,8 @@ export function RoleWorkbenchView({
         f.title,
         f.ecosystem,
         f.owaspCategory,
+        getFindingRepoSource(f),
+        getFindingVulnerabilityType(f),
         f.vitRecord?.vitNumber || '',
         f.vitRecord?.configurationItem || '',
         f.vitRecord?.assignmentGroup || '',
@@ -335,6 +369,8 @@ export function RoleWorkbenchView({
     groupFilter,
     stateFilter,
     owaspFilter,
+    pivotFilter,
+    triageNotes,
     repoSearch,
   ]);
 
@@ -839,7 +875,8 @@ export function RoleWorkbenchView({
     ciFilter !== 'ALL' ||
     groupFilter !== 'ALL' ||
     stateFilter !== 'ALL' ||
-    owaspFilter !== 'ALL';
+    owaspFilter !== 'ALL' ||
+    pivotFilter !== null;
 
   const handleLoadSampleAndFocusRepo = useCallback(() => {
     setSubView('repo');
@@ -911,7 +948,7 @@ export function RoleWorkbenchView({
               <div
                 role="menu"
                 aria-label="Export security reports and artifacts"
-                className="absolute right-0 mt-1.5 w-72 rounded-lg border border-border bg-card shadow-lg py-1.5 z-50"
+                className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-72 max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-card shadow-lg py-1.5 z-50"
               >
                 <div className="px-3 py-1 text-[11px] font-medium text-muted-foreground">
                   Executive &amp; Leadership Reports
@@ -1074,30 +1111,40 @@ export function RoleWorkbenchView({
             aria-pressed={card.active}
             onClick={card.onClick}
             className={cn(
-              'text-left rounded-lg border bg-card p-4 transition-colors hover:border-blue-400/60 dark:hover:border-blue-500/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              'min-w-0 text-left rounded-lg border bg-card p-4 transition-colors hover:border-blue-400/60 dark:hover:border-blue-500/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               card.active
                 ? 'border-blue-500/70 dark:border-blue-400/70 ring-1 ring-blue-500/15'
                 : 'border-border'
             )}
           >
-            <div className="text-xs font-medium text-muted-foreground">{card.label}</div>
-            <div className={cn('mt-1.5 font-mono text-2xl font-semibold tabular-nums', card.tone)}>
+            <div className="text-xs font-medium text-muted-foreground truncate" title={card.label}>
+              {card.label}
+            </div>
+            <div
+              className={cn(
+                'mt-1.5 font-mono text-xl xl:text-2xl leading-tight tracking-tight font-semibold tabular-nums truncate',
+                card.tone
+              )}
+              title={card.value}
+            >
               {card.value}
             </div>
-            <div className="mt-1 text-[11px] text-muted-foreground truncate">{card.sub}</div>
+            <div className="mt-1 text-[11px] text-muted-foreground truncate" title={card.sub}>
+              {card.sub}
+            </div>
           </button>
         ))}
       </div>
 
-      {/* Engineering Manager Executive Team Ownership, SLA & Effort Breakdown */}
+      {/* Engineering Manager Executive Pivot Matrix (Repo, Vuln Type, Team, Ecosystem) */}
       {userRole === 'manager' && (
         <ManagerMetricsPanel
           findings={findings}
           triageNotes={triageNotes}
-          selectedGroupFilter={groupFilter}
-          onSelectGroupFilter={(group) => {
+          activePivotFilter={pivotFilter}
+          onSelectPivotFilter={(next) => {
             setSubView('repo');
-            setGroupFilter(group);
+            setPivotFilter(next);
           }}
           onLoadSampleSandbox={handleLoadSampleAndFocusRepo}
           onGoToUpload={onGoToUpload}
@@ -1121,7 +1168,7 @@ export function RoleWorkbenchView({
         <div
           role="tablist"
           aria-label="Workbench data view"
-          className="inline-flex flex-wrap items-center rounded-lg border border-border bg-muted/60 p-1"
+          className="inline-flex flex-nowrap items-center max-w-full overflow-x-auto rounded-lg border border-border bg-muted/60 p-1"
         >
           <button
             type="button"
@@ -1191,7 +1238,38 @@ export function RoleWorkbenchView({
       </div>
 
       {subView === 'repo' ? (
-        <RepoFindingsTable
+        <div className="space-y-3">
+          {pivotFilter && (
+            <div className="rounded-lg border border-blue-200 dark:border-blue-500/35 bg-blue-50/70 dark:bg-blue-950/25 px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="text-foreground">
+                <span className="text-muted-foreground">Active Manager Pivot · </span>
+                <span className="font-medium capitalize">
+                  {pivotFilter.dimension === 'repo'
+                    ? 'Repository / Source'
+                    : pivotFilter.dimension === 'type'
+                    ? 'Vulnerability Type'
+                    : pivotFilter.dimension === 'team'
+                    ? 'Team / Group'
+                    : 'Ecosystem'}
+                  :
+                </span>{' '}
+                <span className="font-mono font-semibold text-blue-700 dark:text-blue-400">
+                  {pivotFilter.value}
+                </span>{' '}
+                <span className="text-muted-foreground font-mono tabular-nums">
+                  ({filteredFindings.length} finding{filteredFindings.length === 1 ? '' : 's'})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPivotFilter(null)}
+                className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
+              >
+                Clear pivot
+              </button>
+            </div>
+          )}
+          <RepoFindingsTable
           userRole={userRole}
           findings={findings}
           filteredFindings={filteredFindings}
@@ -1235,6 +1313,7 @@ export function RoleWorkbenchView({
           onLoadSampleSandbox={handleLoadSampleAndFocusRepo}
           onGoToUpload={onGoToUpload}
         />
+        </div>
       ) : subView === 'radar' ? (
         <GlobalThreatRadarPanel
           filteredRadar={filteredRadar}
@@ -1274,6 +1353,7 @@ export function RoleWorkbenchView({
           networkMode={networkMode}
           packages={packages}
           findings={findings}
+          initialLookup={advisorLookupRequest}
           onSearchGlobalCves={(pkgQuery) => {
             setSubView('radar');
             setRadarSearch(pkgQuery);

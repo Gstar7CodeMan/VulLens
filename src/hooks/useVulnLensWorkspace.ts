@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { flushSync } from 'react-dom';
 import {
   buildBundledRadarSnapshot,
   DEFAULT_TECH_STACK_PROFILES,
@@ -48,6 +49,12 @@ import type {
 } from '@/src/types/vulnlens';
 
 export type ActiveScreen = 'overview' | 'fixes' | 'settings';
+export type WorkbenchSubView = 'repo' | 'radar' | 'advisor';
+
+export interface SubViewRequest {
+  readonly view: WorkbenchSubView;
+  readonly seq: number;
+}
 
 export interface BannerMessage {
   readonly tone: 'info' | 'warning' | 'success';
@@ -56,7 +63,10 @@ export interface BannerMessage {
 
 export function useVulnLensWorkspace() {
   const [activeScreen, setActiveScreen] = useState<ActiveScreen>('overview');
-  const [preferredSubView, setPreferredSubView] = useState<'repo' | 'radar' | undefined>(undefined);
+  const [subViewRequest, setSubViewRequest] = useState<SubViewRequest | undefined>(undefined);
+  const requestSubView = useCallback((view: WorkbenchSubView) => {
+    setSubViewRequest((prev) => ({ view, seq: (prev?.seq ?? 0) + 1 }));
+  }, []);
   const [userRole, setUserRole] = useState<UserRole>('dev');
   const [themeMode, setThemeMode] = useState<ThemeMode>('light');
   const [alertCvssThreshold, setAlertCvssThreshold] = useState<number>(8.0);
@@ -103,9 +113,48 @@ export function useVulnLensWorkspace() {
     [allProfiles, activeProfileId]
   );
 
-  // Sync light/dark class on <html>
+  // Keep <html> .dark class in sync on hydration/imports
   useEffect(() => {
     document.documentElement.classList.toggle('dark', themeMode === 'dark');
+  }, [themeMode]);
+
+  // Atomic, flicker-free Light/Dark theme switch using GPU View Transitions when available
+  const handleToggleTheme = useCallback(() => {
+    const next: ThemeMode = themeMode === 'light' ? 'dark' : 'light';
+    const root = document.documentElement;
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const doc = document as Document & {
+      startViewTransition?: (updateCallback: () => void) => { finished: Promise<void> };
+    };
+
+    const applyAtomicSwap = () => {
+      root.classList.add('theme-switching');
+      root.classList.toggle('dark', next === 'dark');
+      flushSync(() => {
+        setThemeMode(next);
+      });
+      // Force synchronous style flush so every element is at its exact final color
+      void window.getComputedStyle(root).backgroundColor;
+    };
+
+    if (!prefersReduced && typeof doc.startViewTransition === 'function') {
+      try {
+        const vt = doc.startViewTransition(applyAtomicSwap);
+        void vt.finished.finally(() => {
+          root.classList.remove('theme-switching');
+        });
+        return;
+      } catch {
+        // Fall through to atomic single-frame swap if View Transition is unavailable
+      }
+    }
+
+    applyAtomicSwap();
+    window.requestAnimationFrame(() => {
+      root.classList.remove('theme-switching');
+    });
   }, [themeMode]);
 
   const maybeSendBrowserNotification = useCallback(
@@ -372,7 +421,7 @@ export function useVulnLensWorkspace() {
         setTriageNotes(saved.triageNotes || {});
         setCustomKevCatalog(saved.customKevCatalog || null);
         if ((saved.findings || []).length > 0) {
-          setPreferredSubView('repo');
+          requestSubView('repo');
         }
       }
 
@@ -547,7 +596,7 @@ export function useVulnLensWorkspace() {
         if (res.ok) sampleDocs.push(res.value.doc);
       }
       // Switch immediately to Overview -> Repo & VIT Queue before async live enrichment
-      setPreferredSubView('repo');
+      requestSubView('repo');
       setActiveScreen('overview');
       setBannerMessage({
         tone: 'success',
@@ -563,7 +612,7 @@ export function useVulnLensWorkspace() {
             : 'Unable to load sample enterprise repository.',
       });
     }
-  }, [customKevCatalog, networkMode, rebuildFromDocuments]);
+  }, [customKevCatalog, networkMode, rebuildFromDocuments, requestSubView]);
 
   const handleChangeNetworkMode = useCallback(
     async (nextMode: NetworkMode) => {
@@ -662,7 +711,7 @@ export function useVulnLensWorkspace() {
       setFindings(parsed.findings || []);
       setTriageNotes(parsed.triageNotes || {});
       setCustomKevCatalog(parsed.customKevCatalog || null);
-      setPreferredSubView('repo');
+      requestSubView('repo');
       setActiveScreen('overview');
       setBannerMessage({
         tone: 'success',
@@ -674,7 +723,7 @@ export function useVulnLensWorkspace() {
         text: err instanceof Error ? err.message : 'Failed to import workspace JSON.',
       });
     }
-  }, []);
+  }, [requestSubView]);
 
   const handleConfirmWipe = useCallback(async () => {
     await wipeAllLocalStorage();
@@ -747,12 +796,13 @@ export function useVulnLensWorkspace() {
   return {
     activeScreen,
     setActiveScreen,
-    preferredSubView,
-    setPreferredSubView,
+    subViewRequest,
+    requestSubView,
     userRole,
     setUserRole,
     themeMode,
     setThemeMode,
+    handleToggleTheme,
     alertCvssThreshold,
     setAlertCvssThreshold,
     browserNotificationsEnabled,
