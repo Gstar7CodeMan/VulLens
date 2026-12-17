@@ -1,0 +1,155 @@
+{
+  "schemaVersion": "1.1.0",
+  "ecosystem": "Cloud / IaC",
+  "language": "cloud-iac",
+  "rules": [
+    {
+      "id": "cloud-hashicorp-vault-auth-policy",
+      "language": "cloud-iac",
+      "framework": "HashiCorp Vault (Secrets & Policy Hardening)",
+      "title": "Over-Permissive Vault Policies, Static Root Tokens & Audit Path Injection",
+      "cweId": "CWE-269",
+      "owaspId": "A01:2021",
+      "severity": "CRITICAL",
+      "relatedPackages": [
+        "github.com/hashicorp/vault",
+        "github.com/hashicorp/consul",
+        "github.com/hashicorp/nomad",
+        "hashicorp/vault"
+      ],
+      "relatedCves": ["CVE-2025-6000", "CVE-2024-6468", "CVE-2023-25000"],
+      "summary": "Running outdated HashiCorp Vault clusters or granting wildcard capabilities (path \"*\") and long-lived static tokens allows compromised workloads or privileged operators to escalate privileges, tamper with audit plugins, or exfiltrate every tenant secret.",
+      "impact": "Full enterprise secret compromise (cloud IAM keys, database master passwords, TLS signing keys) and potential arbitrary code execution via malicious plugin/audit configuration.",
+      "remediationChecklist": [
+        "Upgrade HashiCorp Vault to the latest patched LTS release and verify audit device paths cannot point to plugin directories.",
+        "Replace static tokens with short-lived OIDC, Azure Managed Identity, or Kubernetes ServiceAccount JWT authentication.",
+        "Scope every Vault HCL policy to exact secret subpaths with read-only capabilities and strict TTL bounds."
+      ],
+      "vulnerableCode": "# Vulnerable: Wildcard policy grants full read/write/sudo across all secrets and sys/*\npath \"*\" {\n  capabilities = [\"create\", \"read\", \"update\", \"delete\", \"list\", \"sudo\"]\n}\n\n# Vulnerable: Long-lived static token exported in CI/CD environment\nexport VAULT_TOKEN=\"hvs.STATIC_ROOT_OR_ADMIN_TOKEN\"",
+      "remediatedCode": "# Safe: Least-privilege ACL scoped strictly to one app's KV v2 subpath\npath \"secret/data/payments/prod/*\" {\n  capabilities = [\"read\"]\n}\n\npath \"secret/metadata/payments/prod/*\" {\n  capabilities = [\"list\"]\n}\n\n# Safe: Short-lived OIDC / Workload Identity login with explicit TTL\nvault write auth/jwt/login role=\"payments-ci\" jwt=\"$OIDC_ID_TOKEN\"",
+      "manifestUpgrade": {
+        "filename": "go.mod",
+        "before": "github.com/hashicorp/vault/api v1.12.0",
+        "after": "github.com/hashicorp/vault/api v1.16.0"
+      },
+      "securityVerification": {
+        "toolLabel": "Vault CLI / Local Staging RBAC Check",
+        "attackerVector": "Attempts to read sibling application secrets, list /sys/mounts, or abuse overly broad token capabilities from a compromised pod or CI runner.",
+        "safeVerificationTest": "vault token capabilities $APP_SCOPED_TOKEN sys/mounts\nvault kv get secret/other-team/prod/db",
+        "expectedHardenedResult": "Returns \"deny\" for sys/mounts and HTTP 403 permission denied for other-team secrets; token TTL expires within <= 1 hour.",
+        "defensePrinciple": "Enforce short-lived workload identity (OIDC/Kubernetes/Azure Auth) and deny-by-default path-scoped Vault HCL policies."
+      }
+    },
+    {
+      "id": "cloud-terraform-azure-storage-hardening",
+      "language": "cloud-iac",
+      "framework": "HashiCorp Terraform & Microsoft Azure IaC",
+      "title": "Public Azure Storage Exposure, Unencrypted State & Hardcoded Provider Secrets",
+      "cweId": "CWE-284",
+      "owaspId": "A05:2021",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "hashicorp/azurerm",
+        "hashicorp/terraform",
+        "github.com/hashicorp/terraform",
+        "azure"
+      ],
+      "relatedCves": ["CVE-2024-38519", "CVE-2023-29017"],
+      "summary": "Allowing nested public blob access, legacy TLS versions, or embedding Azure client_secret credentials directly in Terraform (.tf) files exposes cloud storage data and leaks service principal secrets in state files and Git history.",
+      "impact": "Unauthenticated public download of sensitive enterprise storage blobs and full Azure subscription takeover via leaked Terraform secrets.",
+      "remediationChecklist": [
+        "Set allow_nested_items_to_be_public = false, min_tls_version = \"TLS1_2\", and enable Private Endpoints / network_rules default_action = \"Deny\".",
+        "Authenticate Terraform with Azure OIDC (use_oidc = true) or Managed Identity instead of static client_secret values.",
+        "Store Terraform state in an encrypted remote backend with RBAC and soft-delete enabled."
+      ],
+      "vulnerableCode": "provider \"azurerm\" {\n  features {}\n  # Vulnerable: Static service principal secret committed in IaC\n  client_id     = \"00000000-0000-0000-0000-000000000000\"\n  client_secret = \"hardcoded-sp-secret-value\"\n}\n\nresource \"azurerm_storage_account\" \"exports\" {\n  name                            = \"corpreportexports\"\n  resource_group_name             = azurerm_resource_group.app.name\n  location                        = \"eastus2\"\n  account_tier                    = \"Standard\"\n  account_replication_type        = \"LRS\"\n  # Vulnerable: Permits public anonymous blob access & legacy TLS\n  allow_nested_items_to_be_public = true\n  min_tls_version                 = \"TLS1_0\"\n}",
+      "remediatedCode": "provider \"azurerm\" {\n  features {}\n  # Safe: Passwordless OIDC federation (zero static secrets in code or CI)\n  use_oidc = true\n}\n\nresource \"azurerm_storage_account\" \"exports\" {\n  name                            = \"corpreportexports\"\n  resource_group_name             = azurerm_resource_group.app.name\n  location                        = \"eastus2\"\n  account_tier                    = \"Standard\"\n  account_replication_type        = \"GRS\"\n  # Safe: Disable public blob access, enforce TLS 1.2+ & deny-by-default firewall\n  allow_nested_items_to_be_public = false\n  https_traffic_only_enabled      = true\n  min_tls_version                 = \"TLS1_2\"\n  shared_access_key_enabled       = false\n\n  network_rules {\n    default_action = \"Deny\"\n    bypass         = [\"AzureServices\"]\n  }\n}",
+      "manifestUpgrade": {
+        "filename": "versions.tf",
+        "before": "azurerm = { source = \"hashicorp/azurerm\", version = \"~> 3.60\" }",
+        "after": "azurerm = { source = \"hashicorp/azurerm\", version = \"~> 4.14\" }"
+      },
+      "securityVerification": {
+        "toolLabel": "Terraform Plan / Azure CLI Staging Check",
+        "attackerVector": "Enumerates predictable *.blob.core.windows.net container URLs for anonymous read access or scrapes leaked SP secrets from CI logs and tfstate.",
+        "safeVerificationTest": "az storage account show -n corpreportexports -g app-rg \\\n  --query \"{publicBlob:allowBlobPublicAccess,tls:minimumTlsVersion,sharedKey:allowSharedKeyAccess}\"",
+        "expectedHardenedResult": "Returns {\"publicBlob\": false, \"tls\": \"TLS1_2\", \"sharedKey\": false} and anonymous HTTP GET to blob endpoints returns 403/404.",
+        "defensePrinciple": "Deny public cloud storage by default, eliminate shared keys in favor of Entra ID RBAC, and use passwordless OIDC for IaC pipelines."
+      }
+    },
+    {
+      "id": "cloud-azure-identity-sdk-hardening",
+      "language": "cloud-iac",
+      "framework": "Microsoft Azure Identity SDK (@azure/identity / Azure.Identity)",
+      "title": "Azure Identity SDK Privilege Escalation & Unsafe Ambient Credential Chaining",
+      "cweId": "CWE-269",
+      "owaspId": "A07:2021",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "@azure/identity",
+        "Azure.Identity",
+        "azure-identity",
+        "com.azure:azure-identity"
+      ],
+      "relatedCves": ["CVE-2024-35255"],
+      "summary": "Older versions of Azure Identity libraries across Node.js, .NET, Python, and Java suffer from elevation of privilege (CVE-2024-35255), while unrestricted DefaultAzureCredential chains in production can accidentally pick up unintended developer CLI or environment credentials.",
+      "impact": "Local privilege escalation on shared build/container hosts and unintended over-privileged access to Azure Key Vault or storage accounts.",
+      "remediationChecklist": [
+        "Upgrade @azure/identity >= 4.2.1, Azure.Identity >= 1.11.4, azure-identity >= 1.16.1, or com.azure:azure-identity >= 1.12.2.",
+        "Use explicit ManagedIdentityCredential (with pinned clientId) or WorkloadIdentityCredential in production instead of broad DefaultAzureCredential.",
+        "Grant Key Vault access via least-privilege Azure RBAC (Key Vault Secrets User) rather than legacy broad access policies."
+      ],
+      "vulnerableCode": "import { DefaultAzureCredential } from '@azure/identity';\nimport { SecretClient } from '@azure/keyvault-secrets';\n\n// Vulnerable: Older @azure/identity < 4.2.1 + broad ambient credential chain in prod\nconst credential = new DefaultAzureCredential();\nexport const vaultClient = new SecretClient(process.env.KEY_VAULT_URL!, credential);",
+      "remediatedCode": "import { ManagedIdentityCredential } from '@azure/identity';\nimport { SecretClient } from '@azure/keyvault-secrets';\n\nconst vaultUrl = new URL(process.env.KEY_VAULT_URL ?? '');\nif (vaultUrl.protocol !== 'https:' || !vaultUrl.hostname.endsWith('.vault.azure.net')) {\n  throw new Error('Invalid Azure Key Vault URI');\n}\n\n// Safe: Patched @azure/identity >= 4.2.1 pinned to explicit User-Assigned Managed Identity\nconst credential = new ManagedIdentityCredential({\n  clientId: process.env.AZURE_MANAGED_IDENTITY_CLIENT_ID!,\n});\nexport const vaultClient = new SecretClient(vaultUrl.toString(), credential);",
+      "manifestUpgrade": {
+        "filename": "package.json",
+        "before": "\"@azure/identity\": \"^4.0.1\"",
+        "after": "\"@azure/identity\": \"^4.5.0\""
+      },
+      "securityVerification": {
+        "toolLabel": "Local Staging / Identity Scope Check",
+        "attackerVector": "Injects unexpected AZURE_* environment variables or probes IMDS endpoints to coerce an app into authenticating with an unintended identity.",
+        "safeVerificationTest": "KEY_VAULT_URL=https://evil.example.invalid node -e \"require('./dist/vault')\"\nnpm ls @azure/identity",
+        "expectedHardenedResult": "Startup fails immediately on non-*.vault.azure.net URLs, and npm ls confirms @azure/identity >= 4.2.1 with zero legacy duplicates.",
+        "defensePrinciple": "Pin explicit Managed Identity or Workload Identity credentials in production and validate cloud service endpoint hostnames."
+      }
+    },
+    {
+      "id": "cloud-kubernetes-pod-security-hardening",
+      "language": "cloud-iac",
+      "framework": "Kubernetes, AKS / EKS & Helm Workloads",
+      "title": "Privileged Kubernetes Pods, Writable RootFS & Automounted ServiceAccount Tokens",
+      "cweId": "CWE-250",
+      "owaspId": "A05:2021",
+      "severity": "HIGH",
+      "relatedPackages": [
+        "k8s.io/kubernetes",
+        "helm.sh/helm/v3",
+        "github.com/argoproj/argo-cd",
+        "github.com/containerd/containerd"
+      ],
+      "relatedCves": ["CVE-2024-21626", "CVE-2025-1974"],
+      "summary": "Running Kubernetes workloads with privileged containers, default automountServiceAccountToken, or unpatched Ingress/runtime components turns any application-layer bug into full cluster or cloud node compromise.",
+      "impact": "Container escape to the Kubernetes worker node, theft of cluster-admin secrets, and lateral movement across cloud namespaces.",
+      "remediationChecklist": [
+        "Enforce Pod Security Standards (restricted) with runAsNonRoot: true, allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, and capabilities.drop: ['ALL'].",
+        "Set automountServiceAccountToken: false on pods that do not call the Kubernetes API.",
+        "Keep AKS/EKS/GKE control planes, ingress-nginx, ArgoCD, and containerd/runc updated to patched releases."
+      ],
+      "vulnerableCode": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\nspec:\n  template:\n    spec:\n      # Vulnerable: automounts default K8s API token & runs container as privileged root\n      containers:\n        - name: api\n          image: myacr.azurecr.io/payments-api:latest\n          securityContext:\n            privileged: true",
+      "remediatedCode": "apiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: payments-api\nspec:\n  template:\n    spec:\n      automountServiceAccountToken: false\n      securityContext:\n        runAsNonRoot: true\n        runAsUser: 10001\n        seccompProfile:\n          type: RuntimeDefault\n      containers:\n        - name: api\n          image: myacr.azurecr.io/payments-api@sha256:9f86d081884c7d659a2feaa0c55ad015\n          securityContext:\n            allowPrivilegeEscalation: false\n            readOnlyRootFilesystem: true\n            capabilities:\n              drop: [\"ALL\"]",
+      "manifestUpgrade": {
+        "filename": "deployment.yaml",
+        "before": "image: myacr.azurecr.io/payments-api:latest",
+        "after": "image: myacr.azurecr.io/payments-api@sha256:9f86d081884c7d659a2feaa0c55ad015"
+      },
+      "securityVerification": {
+        "toolLabel": "kubectl / Staging Pod Security Check",
+        "attackerVector": "Attempts to read /var/run/secrets/kubernetes.io/serviceaccount/token, write binaries to /usr/local/bin, or escape via Linux capabilities after an app compromise.",
+        "safeVerificationTest": "kubectl auth can-i --list --namespace=staging\nkubectl exec deploy/payments-api -- sh -c \"id; ls /var/run/secrets/kubernetes.io 2>&1\"",
+        "expectedHardenedResult": "Container runs as non-root uid=10001, no service account token is mounted, and root filesystem writes fail with Read-only file system.",
+        "defensePrinciple": "Apply Kubernetes Restricted Pod Security Standards, immutable digest image pins, and disable unused service account tokens."
+      }
+    }
+  ]
+}

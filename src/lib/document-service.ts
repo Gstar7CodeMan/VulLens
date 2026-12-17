@@ -1,0 +1,272 @@
+/**
+ * Document ingestion service implementing a clean Strategy/Registry pattern
+ * and discriminated Result types per architecture-patterns & typescript-coding-standards.
+ */
+
+import {
+  detectSourceFileType,
+  parseArtifactScanJson,
+  parseBuildGradle,
+  parseBunLock,
+  parseCargoLock,
+  parseCisaKevJson,
+  parseContainerYaml,
+  parseCsprojXml,
+  parseCycloneDxSbom,
+  parseCycloneDxXml,
+  parseDockerfile,
+  parseGoMod,
+  parseGrypeJson,
+  parseOwaspDependencyCheckXml,
+  parsePackageJson,
+  parsePackageLockJson,
+  parsePnpmLockYaml,
+  parsePoetryLock,
+  parsePomXml,
+  parseRequirementsTxt,
+  parseSarifJson,
+  parseServiceNowVit,
+  parseSpdxSbom,
+  parseTerraformHcl,
+  parseTrivyJson,
+  parseUniversalScannerJson,
+} from '@/src/lib/parsers';
+import { generateSafeId, MAX_LOCAL_FILE_BYTES } from '@/src/lib/sanitize';
+import type {
+  ArtifactScanRecord,
+  CisaKevCatalog,
+  IngestedDocument,
+  ParsedPackage,
+  ServiceNowVitRecord,
+  SourceFileType,
+} from '@/src/types/vulnlens';
+
+export interface ParsedDocumentBundle {
+  readonly doc: IngestedDocument;
+  readonly packages: ParsedPackage[];
+  readonly vits: ServiceNowVitRecord[];
+  readonly artifacts: ArtifactScanRecord[];
+  readonly kevCatalog?: CisaKevCatalog;
+}
+
+export type ParseResult<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: string };
+
+interface ParserStrategyOutput {
+  packages?: ParsedPackage[];
+  vits?: ServiceNowVitRecord[];
+  artifacts?: ArtifactScanRecord[];
+  kevCatalog?: CisaKevCatalog;
+  summary: string;
+}
+
+type DocumentParserStrategy = (content: string, filename: string) => ParserStrategyOutput;
+
+const PARSER_STRATEGIES: Readonly<Record<SourceFileType, DocumentParserStrategy>> = {
+  'pom.xml': (content, filename) => {
+    const packages = parsePomXml(content, filename);
+    return { packages, summary: `${packages.length} Maven dependencies parsed` };
+  },
+  'build.gradle': (content, filename) => {
+    const packages = parseBuildGradle(content, filename);
+    return { packages, summary: `${packages.length} Gradle dependencies parsed` };
+  },
+  csproj: (content, filename) => {
+    const packages = parseCsprojXml(content, filename);
+    return { packages, summary: `${packages.length} .NET NuGet packages parsed` };
+  },
+  'package.json': (content, filename) => {
+    const packages = parsePackageJson(content, filename);
+    const runtimeCount = packages.filter((p) => p.scope === 'runtime').length;
+    const devCount = packages.length - runtimeCount;
+    return {
+      packages,
+      summary: `${packages.length} npm packages (${runtimeCount} runtime, ${devCount} dev)`,
+    };
+  },
+  'package-lock.json': (content, filename) => {
+    const packages = parsePackageLockJson(content, filename);
+    return { packages, summary: `${packages.length} npm lockfile packages parsed` };
+  },
+  'pnpm-lock.yaml': (content, filename) => {
+    const packages = parsePnpmLockYaml(content, filename);
+    return { packages, summary: `${packages.length} pnpm lockfile packages parsed` };
+  },
+  'bun.lock': (content, filename) => {
+    const packages = parseBunLock(content, filename);
+    return { packages, summary: `${packages.length} Bun lockfile packages parsed` };
+  },
+  'requirements.txt': (content, filename) => {
+    const packages = parseRequirementsTxt(content, filename);
+    return { packages, summary: `${packages.length} PyPI requirements parsed` };
+  },
+  'poetry.lock': (content, filename) => {
+    const packages = parsePoetryLock(content, filename);
+    return { packages, summary: `${packages.length} Poetry PyPI packages parsed` };
+  },
+  'go.mod': (content, filename) => {
+    const packages = parseGoMod(content, filename);
+    return { packages, summary: `${packages.length} Go modules parsed` };
+  },
+  'Cargo.lock': (content, filename) => {
+    const packages = parseCargoLock(content, filename);
+    return { packages, summary: `${packages.length} Rust crates parsed` };
+  },
+  Dockerfile: (content, filename) => {
+    const packages = parseDockerfile(content, filename);
+    return {
+      packages,
+      summary: `${packages.length} Docker FROM base image${packages.length === 1 ? '' : 's'} extracted`,
+    };
+  },
+  'container-yaml': (content, filename) => {
+    const packages = parseContainerYaml(content, filename);
+    return {
+      packages,
+      summary: `${packages.length} container image${packages.length === 1 ? '' : 's'} extracted from YAML`,
+    };
+  },
+  'terraform-hcl': (content, filename) => {
+    const packages = parseTerraformHcl(content, filename);
+    return {
+      packages,
+      summary: `${packages.length} Terraform provider / module${packages.length === 1 ? '' : 's'} parsed`,
+    };
+  },
+  'cyclonedx-sbom': (content, filename) => {
+    const { packages, artifacts } = parseCycloneDxSbom(content, filename);
+    return {
+      packages,
+      artifacts,
+      summary:
+        artifacts.length > 0
+          ? `${packages.length} CycloneDX components + ${artifacts.length} VEX advisories`
+          : `${packages.length} CycloneDX SBOM components parsed`,
+    };
+  },
+  'cyclonedx-xml': (content, filename) => {
+    const { packages, artifacts } = parseCycloneDxXml(content, filename);
+    return {
+      packages,
+      artifacts,
+      summary:
+        artifacts.length > 0
+          ? `${packages.length} CycloneDX XML components + ${artifacts.length} VEX advisories`
+          : `${packages.length} CycloneDX XML SBOM components parsed`,
+    };
+  },
+  'spdx-sbom': (content, filename) => {
+    const packages = parseSpdxSbom(content, filename);
+    return { packages, summary: `${packages.length} SPDX SBOM components parsed` };
+  },
+  'owasp-dc-xml': (content, filename) => {
+    const { packages, artifacts } = parseOwaspDependencyCheckXml(content, filename);
+    return {
+      packages,
+      artifacts,
+      summary: `${artifacts.length} OWASP Dependency-Check findings + ${packages.length} packages parsed`,
+    };
+  },
+  'trivy-json': (content, filename) => {
+    const { packages, artifacts } = parseTrivyJson(content, filename);
+    return {
+      packages,
+      artifacts,
+      summary: `${artifacts.length} Trivy findings + ${packages.length} packages parsed`,
+    };
+  },
+  'grype-json': (content, filename) => {
+    const { packages, artifacts } = parseGrypeJson(content, filename);
+    return {
+      packages,
+      artifacts,
+      summary: `${artifacts.length} Grype findings + ${packages.length} packages parsed`,
+    };
+  },
+  sarif: (content, filename) => {
+    const artifacts = parseSarifJson(content, filename);
+    return { artifacts, summary: `${artifacts.length} SARIF 2.1.0 findings parsed` };
+  },
+  'scanner-json': (content, filename) => {
+    const { packages, artifacts } = parseUniversalScannerJson(content, filename);
+    return {
+      packages,
+      artifacts,
+      summary: `${artifacts.length} scanner JSON findings + ${packages.length} packages parsed`,
+    };
+  },
+  'servicenow-vit': (content, filename) => {
+    const vits = parseServiceNowVit(content, filename);
+    return { vits, summary: `${vits.length} issue / tracker records parsed` };
+  },
+  'jfrog-xray': (content, filename) => {
+    const artifacts = parseArtifactScanJson(content, filename);
+    return { artifacts, summary: `${artifacts.length} artifact scan vulnerability records parsed` };
+  },
+  'prisma-cloud': (content, filename) => {
+    const artifacts = parseArtifactScanJson(content, filename);
+    return { artifacts, summary: `${artifacts.length} container scan vulnerability records parsed` };
+  },
+  'cisa-kev': (content) => {
+    const kevCatalog = parseCisaKevJson(content);
+    return {
+      kevCatalog,
+      summary: `CISA KEV v${kevCatalog.catalogVersion} (${kevCatalog.vulnerabilities.length} CVEs)`,
+    };
+  },
+};
+
+export function parseSingleDocument(
+  filename: string,
+  content: string,
+  explicitType?: SourceFileType
+): ParseResult<ParsedDocumentBundle> {
+  try {
+    const sizeBytes = new Blob([content]).size;
+    if (sizeBytes > MAX_LOCAL_FILE_BYTES) {
+      return {
+        ok: false,
+        error: `File exceeds the 15 MB local parsing limit (${(sizeBytes / (1024 * 1024)).toFixed(1)} MB).`,
+      };
+    }
+
+    const fileType = explicitType || detectSourceFileType(filename, content);
+    const strategy = PARSER_STRATEGIES[fileType];
+    const output = strategy(content, filename);
+
+    const packages = output.packages ?? [];
+    const vits = output.vits ?? [];
+    const artifacts = output.artifacts ?? [];
+    const kevCatalog = output.kevCatalog;
+
+    const doc: IngestedDocument = {
+      id: generateSafeId('doc'),
+      filename: filename.slice(0, 200),
+      fileType,
+      sizeBytes,
+      uploadedAt: new Date().toISOString(),
+      itemCount:
+        packages.length || vits.length || artifacts.length || kevCatalog?.vulnerabilities.length || 0,
+      summary: output.summary,
+      rawContent: content,
+    };
+
+    return {
+      ok: true,
+      value: { doc, packages, vits, artifacts, kevCatalog },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Unable to parse document',
+    };
+  }
+}
+
+export function formatCountdown(seconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(seconds));
+  const m = Math.floor(safeSeconds / 60);
+  const s = safeSeconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}

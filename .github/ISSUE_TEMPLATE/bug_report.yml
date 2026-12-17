@@ -1,0 +1,59 @@
+name: Bug Report
+description: Report a UI issue, parser error, or unexpected behavior in VulnLens.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! For security vulnerabilities, **do not** open a public issue—please use the **Security** tab to submit a private advisory instead.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear, concise description of the bug.
+      placeholder: Describe what went wrong...
+    validations:
+      required: true
+  - type: dropdown
+    id: page
+    attributes:
+      label: Affected Page
+      options:
+        - Home
+        - Repo Queue
+        - Threat Radar
+        - Library Advisor
+        - Code Fixes
+        - Upload & Settings
+        - Exports (PDF / SARIF / CycloneDX / CSV)
+    validations:
+      required: true
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Network Mode
+      options:
+        - Live Mode
+        - Air-Gap Mode
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Provide sanitized sample steps or manifest snippet (never paste secrets or private company data).
+      placeholder: |
+        1. Open ...
+        2. Upload sanitized sample ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: input
+    id: browser
+    attributes:
+      label: Browser & OS
+      placeholder: e.g., Chrome 134 on macOS 15
+    validations:
+      required: false

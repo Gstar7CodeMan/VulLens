@@ -1,0 +1,48 @@
+{
+  "name": "vulnlens",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port=3000 --host=0.0.0.0",
+    "build": "vite build",
+    "build:wasm": "wasm-pack build rust-engine --target web --release --out-dir ../public/wasm",
+    "scan:ci": "node scripts/vulnlens-ci-scan.mjs --root . --threshold 8.0",
+    "preview": "vite preview",
+    "clean": "rm -rf dist server.js",
+    "lint": "tsc --noEmit",
+    "test": "node --import ./scripts/ts-alias-loader.mjs --test tests/*.test.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:demo": "PW_VIDEO=on playwright test --project=chromium"
+  },
+  "dependencies": {
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "@radix-ui/react-dialog": "^1.3.4",
+    "@radix-ui/react-select": "^2.4.4",
+    "@radix-ui/react-separator": "^1.2.3",
+    "@radix-ui/react-slot": "^1.5.3",
+    "@radix-ui/react-switch": "^1.4.4",
+    "@radix-ui/react-tabs": "^1.2.4",
+    "@radix-ui/react-tooltip": "^1.4.4",
+    "@tailwindcss/vite": "^4.3.3",
+    "@vitejs/plugin-react": "^6.1.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
+    "lucide-react": "^0.546.0",
+    "react": "^19.0.1",
+    "react-dom": "^19.0.1",
+    "tailwind-merge": "^3.7.3",
+    "vite": "^8.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.14.0",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "^7.0.2"
+  }
+}

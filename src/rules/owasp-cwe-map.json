@@ -1,0 +1,122 @@
+{
+  "schemaVersion": "1.0.0",
+  "standard": "OWASP Top 10:2021",
+  "categories": [
+    {
+      "id": "A01:2021",
+      "name": "A01:2021 — Broken Access Control",
+      "shortName": "Broken Access Control",
+      "description": "Restrictions on what authenticated users are allowed to do are not properly enforced, allowing privilege escalation, path traversal, or unauthorized object access.",
+      "cwes": ["CWE-22", "CWE-23", "CWE-35", "CWE-200", "CWE-284", "CWE-285", "CWE-352", "CWE-639", "CWE-862", "CWE-863"],
+      "verificationChecklist": [
+        "Enforce deny-by-default authorization on all controller and route handlers.",
+        "Canonicalize file paths and assert confinement within the intended base directory.",
+        "Validate object ownership server-side rather than trusting client-supplied IDs."
+      ]
+    },
+    {
+      "id": "A02:2021",
+      "name": "A02:2021 — Cryptographic Failures",
+      "shortName": "Cryptographic Failures",
+      "description": "Failures related to weak algorithms, hardcoded keys, improper certificate validation, or insufficient entropy exposing sensitive data.",
+      "cwes": ["CWE-261", "CWE-295", "CWE-310", "CWE-319", "CWE-321", "CWE-326", "CWE-327", "CWE-328", "CWE-330", "CWE-347", "CWE-798"],
+      "verificationChecklist": [
+        "Use authenticated encryption (AES-256-GCM) and modern TLS 1.3 configurations.",
+        "Pin explicit JWT signature verification algorithms (RS256/ES256) and reject 'none'.",
+        "Rotate cryptographic libraries promptly when side-channel or padding oracles are disclosed."
+      ]
+    },
+    {
+      "id": "A03:2021",
+      "name": "A03:2021 — Injection",
+      "shortName": "Injection",
+      "description": "Untrusted data is interpreted as part of a command, query, expression language, template, or DOM markup.",
+      "cwes": ["CWE-20", "CWE-74", "CWE-77", "CWE-78", "CWE-79", "CWE-89", "CWE-94", "CWE-917", "CWE-1336"],
+      "verificationChecklist": [
+        "Use parameterized queries / prepared statements for all database access.",
+        "Disable untrusted SpEL, JNDI, and template expression evaluation.",
+        "Sanitize or avoid raw HTML injection sinks such as dangerouslySetInnerHTML."
+      ]
+    },
+    {
+      "id": "A04:2021",
+      "name": "A04:2021 — Insecure Design",
+      "shortName": "Insecure Design",
+      "description": "Missing or ineffective architectural security controls, rate limits, or resource exhaustion boundaries.",
+      "cwes": ["CWE-209", "CWE-256", "CWE-400", "CWE-501", "CWE-522", "CWE-732", "CWE-1333"],
+      "verificationChecklist": [
+        "Enforce strict input length limits and linear-time regex patterns to prevent ReDoS.",
+        "Run container workloads as dedicated non-root UIDs with read-only root filesystems."
+      ]
+    },
+    {
+      "id": "A05:2021",
+      "name": "A05:2021 — Security Misconfiguration",
+      "shortName": "Security Misconfiguration",
+      "description": "Insecure defaults, unhardened container base images, XML external entity parsing enabled, or verbose error leakage.",
+      "cwes": ["CWE-16", "CWE-250", "CWE-611", "CWE-776", "CWE-942", "CWE-1004"],
+      "verificationChecklist": [
+        "Disable DTDs and external entities on all XML parsers.",
+        "Pin minimal, actively supported LTS or distroless container base images by digest.",
+        "Eliminate default credentials, debug endpoints, and overly permissive CORS."
+      ]
+    },
+    {
+      "id": "A06:2021",
+      "name": "A06:2021 — Vulnerable and Outdated Components",
+      "shortName": "Vulnerable Components",
+      "description": "Running libraries, frameworks, or OS base images with known vulnerabilities or end-of-life runtimes without continuous patch governance.",
+      "cwes": ["CWE-937", "CWE-1035", "CWE-1104", "CWE-1321"],
+      "verificationChecklist": [
+        "Reconcile Git manifest versions against deployed artifact scans to eliminate build drift.",
+        "Prioritize CISA KEV vulnerabilities and runtime production dependencies first.",
+        "Migrate end-of-life runtime base images (e.g., Node 16, OpenJDK 11 slim) to LTS releases."
+      ]
+    },
+    {
+      "id": "A07:2021",
+      "name": "A07:2021 — Identification and Authentication Failures",
+      "shortName": "Auth Failures",
+      "description": "Flaws in session management, token validation, or credential handling enabling impersonation.",
+      "cwes": ["CWE-287", "CWE-288", "CWE-290", "CWE-306", "CWE-384", "CWE-613"],
+      "verificationChecklist": [
+        "Validate issuer, audience, expiration, and signature algorithm on every JWT.",
+        "Use short-lived access tokens and enforce Spring Security filter chains explicitly."
+      ]
+    },
+    {
+      "id": "A08:2021",
+      "name": "A08:2021 — Software and Data Integrity Failures",
+      "shortName": "Data Integrity Failures",
+      "description": "Unsafe deserialization of untrusted YAML, JSON polymorphic types, or unverified CI/CD build artifacts.",
+      "cwes": ["CWE-345", "CWE-353", "CWE-426", "CWE-494", "CWE-502", "CWE-829", "CWE-915"],
+      "verificationChecklist": [
+        "Use SafeConstructor in SnakeYAML and disable Jackson default typing for untrusted payloads.",
+        "Verify lockfiles and container digests across CI pipelines."
+      ]
+    },
+    {
+      "id": "A09:2021",
+      "name": "A09:2021 — Security Logging and Monitoring Failures",
+      "shortName": "Logging Failures",
+      "description": "Insufficient audit logging or unsafe log interpolation that enables log forging or injection.",
+      "cwes": ["CWE-117", "CWE-223", "CWE-532", "CWE-778"],
+      "verificationChecklist": [
+        "Use parameterized structured logging and strip CRLF characters from user inputs.",
+        "Avoid logging bearer tokens, secrets, or raw PII payloads."
+      ]
+    },
+    {
+      "id": "A10:2021",
+      "name": "A10:2021 — Server-Side Request Forgery (SSRF)",
+      "shortName": "SSRF",
+      "description": "Fetching a remote resource without validating the user-supplied URL, allowing access to cloud metadata endpoints or internal networks.",
+      "cwes": ["CWE-918"],
+      "verificationChecklist": [
+        "Enforce strict allowlists of permitted hostnames and HTTPS schemes.",
+        "Block loopback, link-local (169.254.169.254), and RFC1918 private CIDR ranges after DNS resolution.",
+        "Disable automatic HTTP redirects on outbound fetch clients."
+      ]
+    }
+  ]
+}

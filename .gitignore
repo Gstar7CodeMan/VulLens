@@ -1,0 +1,56 @@
+# Dependencies & Build Outputs
+node_modules/
+build/
+dist/
+coverage/
+public/wasm/
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+
+# Environment & Local Secrets
+.env
+.env.*
+!.env.example
+
+# Playwright & Automated Test Artifacts (uploaded via GitHub Actions artifacts instead)
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+vulnlens-ci-workspace.json
+vulnlens-ci-summary.md
+
+# Demo Video Recordings & Screencasts (keep local only)
+demo/
+videos/
+recordings/
+*.mp4
+*.webm
+*.mov
+*.mkv
+*.avi
+
+# LinkedIn, Marketing & Launch Kit Artifacts (keep local only)
+local-launch-kit/
+marketing/
+promo/
+social/
+linkedin-drafts/
+linkedin-*.md
+launch-assets/
+
+# Agent Skills & AI Tooling Metadata (keep local only)
+.agent/
+.aistudio/
+.claude/
+.cursor/
+.windsurf/
+.codex/
+skills/
+standards/
+AGENTS.md
+CLAUDE.md
+*.prompt.md
+

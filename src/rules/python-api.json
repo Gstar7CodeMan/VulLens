@@ -1,0 +1,102 @@
+{
+  "schemaVersion": "1.1.0",
+  "ecosystem": "PyPI",
+  "language": "python-api",
+  "rules": [
+    {
+      "id": "py-yaml-unsafe-load",
+      "language": "python-api",
+      "framework": "Python / FastAPI (PyYAML)",
+      "title": "Arbitrary Code Execution via yaml.load() Without SafeLoader",
+      "cweId": "CWE-502",
+      "owaspId": "A08:2021",
+      "severity": "CRITICAL",
+      "relatedPackages": ["pyyaml", "yaml"],
+      "relatedCves": ["CVE-2020-14343"],
+      "summary": "Calling yaml.load() with FullLoader or UnsafeLoader allows attackers to instantiate arbitrary Python objects and execute shell commands via !!python/object/apply tags.",
+      "impact": "Full remote code execution on ML/API inference pods and theft of cloud service account tokens.",
+      "remediationChecklist": [
+        "Replace yaml.load() with yaml.safe_load() everywhere untrusted YAML is parsed.",
+        "Upgrade PyYAML to >= 6.0.2.",
+        "Validate parsed structures with Pydantic strict schemas."
+      ],
+      "vulnerableCode": "import yaml\nfrom fastapi import APIRouter, Body\n\nrouter = APIRouter()\n\n@router.post('/api/v1/pipelines/import')\ndef import_pipeline(raw_yaml: str = Body(..., media_type='text/plain')):\n    # Vulnerable: UnsafeLoader permits !!python/object/apply:os.system\n    config = yaml.load(raw_yaml, Loader=yaml.UnsafeLoader)\n    return {'stages': len(config.get('stages', []))}",
+      "remediatedCode": "import yaml\nfrom fastapi import APIRouter, Body, HTTPException\nfrom pydantic import BaseModel, ValidationError\n\nclass PipelineConfig(BaseModel):\n    name: str\n    stages: list[str]\n\nrouter = APIRouter()\n\n@router.post('/api/v1/pipelines/import')\ndef import_pipeline(raw_yaml: str = Body(..., media_type='text/plain')):\n    try:\n        # Safe: safe_load restricts deserialization to basic YAML scalars/collections\n        parsed = yaml.safe_load(raw_yaml)\n        config = PipelineConfig.model_validate(parsed)\n    except (yaml.YAMLError, ValidationError):\n        raise HTTPException(status_code=400, detail='Invalid pipeline YAML')\n    return {'stages': len(config.stages)}",
+      "manifestUpgrade": {
+        "filename": "requirements.txt",
+        "before": "PyYAML==5.3.1",
+        "after": "PyYAML>=6.0.2"
+      },
+      "securityVerification": {
+        "toolLabel": "Burp Repeater / Local Staging Test",
+        "attackerVector": "Sends YAML payloads containing !!python/object tags to trigger arbitrary callable execution during parsing.",
+        "safeVerificationTest": "POST /api/v1/pipelines/import HTTP/1.1\nHost: localhost:8000\nContent-Type: text/plain\n\nname: !!python/tuple [\"canary\"]\nstages: [\"build\"]",
+        "expectedHardenedResult": "HTTP 400 Bad Request (\"Invalid pipeline YAML\") — SafeLoader immediately rejects any !!python/* constructor tag.",
+        "defensePrinciple": "Always use yaml.safe_load() and validate the resulting data structure with a strict Pydantic model."
+      }
+    },
+    {
+      "id": "py-jinja2-ssti-autoescape",
+      "language": "python-api",
+      "framework": "Python / Flask & Jinja2",
+      "title": "Server-Side Template Injection (SSTI) & XSS in Jinja2",
+      "cweId": "CWE-79",
+      "owaspId": "A03:2021",
+      "severity": "HIGH",
+      "relatedPackages": ["jinja2", "flask"],
+      "relatedCves": ["CVE-2024-34064", "CVE-2024-22195"],
+      "summary": "Rendering user-supplied strings directly into Jinja2 Template() or disabling autoescape allows HTML attribute injection and sandbox escapes.",
+      "impact": "Stored/Reflected XSS or full server-side template injection leading to remote code execution.",
+      "remediationChecklist": [
+        "Upgrade jinja2 to >= 3.1.4.",
+        "Always render static template files with select_autoescape(enabled_extensions=('html', 'xml')).",
+        "Never interpolate untrusted user input directly into a template string."
+      ],
+      "vulnerableCode": "from jinja2 import Template\n\ndef render_alert_email(user_name: str, summary: str) -> str:\n    # Vulnerable: user input interpolated directly into template source without autoescape\n    tpl = Template(f'<h1>Hello {user_name}</h1><p>{{{{ summary }}}}</p>')\n    return tpl.render(summary=summary)",
+      "remediatedCode": "from jinja2 import Environment, FileSystemLoader, select_autoescape\n\nenv = Environment(\n    loader=FileSystemLoader('templates'),\n    autoescape=select_autoescape(['html', 'xml']),\n)\n\ndef render_alert_email(user_name: str, summary: str) -> str:\n    # Safe: static file template with strict HTML autoescaping & data bindings\n    template = env.get_template('alert_email.html')\n    return template.render(user_name=user_name, summary=summary)",
+      "manifestUpgrade": {
+        "filename": "requirements.txt",
+        "before": "jinja2==3.1.3",
+        "after": "jinja2>=3.1.4"
+      },
+      "securityVerification": {
+        "toolLabel": "Burp Repeater / Template Escaping Check",
+        "attackerVector": "Injects arithmetic expressions ({{7*7}}) or HTML tags into user-controlled display names to test for template evaluation or unescaped HTML.",
+        "safeVerificationTest": "POST /api/v1/alerts/preview HTTP/1.1\nHost: localhost:5000\nContent-Type: application/json\n\n{\"user_name\":\"{{7*7}} <b>test</b>\",\"summary\":\"canary\"}",
+        "expectedHardenedResult": "Response renders literal \"{{7*7}} &lt;b&gt;test&lt;/b&gt;\" — never evaluates to \"49\" and never outputs unescaped HTML tags.",
+        "defensePrinciple": "Keep templates static on disk, pass untrusted data strictly as context variables, and enable HTML/XML autoescape."
+      }
+    },
+    {
+      "id": "py-urllib3-redirect-cred-leak",
+      "language": "python-api",
+      "framework": "Python / urllib3 & Requests",
+      "title": "Cross-Origin Proxy-Authorization Leak & SSRF in Outbound HTTP",
+      "cweId": "CWE-918",
+      "owaspId": "A10:2021",
+      "severity": "MEDIUM",
+      "relatedPackages": ["urllib3", "requests", "cryptography"],
+      "relatedCves": ["CVE-2024-37891", "CVE-2024-26130"],
+      "summary": "urllib3 < 2.2.2 fails to strip Proxy-Authorization headers on cross-origin redirects, while allowing unrestricted redirects enables internal SSRF.",
+      "impact": "Leakage of corporate proxy credentials and access to cloud instance metadata endpoints.",
+      "remediationChecklist": [
+        "Upgrade urllib3 to >= 2.2.2 and cryptography to >= 42.0.4.",
+        "Disable redirects on untrusted outbound requests and enforce an HTTPS hostname allowlist."
+      ],
+      "vulnerableCode": "import urllib3\n\nhttp = urllib3.PoolManager()\n\ndef fetch_partner_feed(url: str, proxy_auth: str):\n    # Vulnerable: redirects enabled and Proxy-Authorization forwarded across hosts\n    return http.request('GET', url, headers={'Proxy-Authorization': proxy_auth})",
+      "remediatedCode": "from urllib.parse import urlparse\nimport urllib3\n\nALLOWED_HOSTS = {'feeds.partner-sec.example'}\nhttp = urllib3.PoolManager(retries=False)\n\ndef fetch_partner_feed(url: str):\n    parsed = urlparse(url)\n    if parsed.scheme != 'https' or parsed.hostname not in ALLOWED_HOSTS:\n        raise ValueError('Blocked non-allowlisted outbound host')\n    # Safe: urllib3 >= 2.2.2, redirects disabled, strict HTTPS allowlist\n    return http.request('GET', url, redirect=False, timeout=5.0)",
+      "manifestUpgrade": {
+        "filename": "requirements.txt",
+        "before": "urllib3==2.0.7\ncryptography==41.0.7",
+        "after": "urllib3>=2.2.2\ncryptography>=42.0.4"
+      },
+      "securityVerification": {
+        "toolLabel": "Local Staging / Redirect & Host Guard Test",
+        "attackerVector": "Points outbound fetchers to a non-allowlisted host or an HTTP 302 redirect target to steal Proxy-Authorization headers or pivot internally.",
+        "safeVerificationTest": "POST /api/v1/feeds/sync HTTP/1.1\nHost: localhost:8000\nContent-Type: application/json\n\n{\"url\":\"http://untrusted.example.invalid/feed.json\"}",
+        "expectedHardenedResult": "Raises ValueError / returns HTTP 400 before any socket opens; HTTP 302 responses are never automatically followed.",
+        "defensePrinciple": "Allowlist exact HTTPS hostnames, disable automatic redirects on external fetches, and upgrade urllib3 >= 2.2.2."
+      }
+    }
+  ]
+}

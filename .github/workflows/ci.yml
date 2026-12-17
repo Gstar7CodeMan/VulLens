@@ -1,0 +1,103 @@
+name: CI — Lint, Build, E2E & Security Audit
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      record_demo_video:
+        description: "Record full HD Playwright demo videos for all E2E tests"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: TypeScript Lint, Unit Tests & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript type-check
+        run: npm run lint
+
+      - name: Automated parser, PAT & security unit tests
+        run: npm test
+
+      - name: Production bundle build
+        run: npm run build
+
+      - name: Security dependency audit
+        run: npm audit --audit-level=high || true
+
+      - name: Upload production dist bundle
+        uses: actions/upload-artifact@v7
+        with:
+          name: vulnlens-dist-bundle
+          path: dist/
+          retention-days: 14
+
+  e2e:
+    name: Playwright End-to-End Tests
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Download built dist bundle
+        uses: actions/download-artifact@v5
+        with:
+          name: vulnlens-dist-bundle
+          path: dist/
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite
+        env:
+          PW_VIDEO: ${{ inputs.record_demo_video == true && 'on' || 'retain-on-failure' }}
+        run: npm run test:e2e
+
+      - name: Upload Playwright HTML Report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload Playwright Traces, Screenshots & Videos
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-test-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14
