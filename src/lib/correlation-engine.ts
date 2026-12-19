@@ -1,7 +1,11 @@
 import { BASE_IMAGE_RISK_POLICIES, BUNDLED_OSV_ADVISORIES } from '@/src/data/bundled-advisories';
 import { BUNDLED_CISA_KEV_CATALOG } from '@/src/data/cisa-kev-snapshot';
 import { packageKey } from '@/src/lib/osv-client';
-import { compareVersions, extractFixedVersionFromEvents } from '@/src/lib/semver';
+import {
+  compareVersions,
+  extractFixedVersionFromEvents,
+  isVersionAffectedByRange,
+} from '@/src/lib/semver';
 import { findMatchingRule, mapCweToOwasp } from '@/src/rules';
 import type {
   ArtifactScanRecord,
@@ -65,16 +69,22 @@ function parseCvssFromAdvisory(advisory: OsvAdvisory): { severity: Severity; cvs
 
 function extractFixedVersionFromAdvisory(
   advisory: OsvAdvisory,
-  pkgName: string
+  pkgName: string,
+  currentVersion?: string
 ): string | undefined {
+  let fallbackFixed: string | undefined;
   for (const aff of advisory.affected || []) {
     if (!packagesMatch(aff.package.name, pkgName)) continue;
     for (const r of aff.ranges || []) {
       const fixed = extractFixedVersionFromEvents(r.events);
-      if (fixed) return fixed;
+      if (!fixed) continue;
+      if (!fallbackFixed) fallbackFixed = fixed;
+      if (currentVersion && isVersionAffectedByRange(currentVersion, r.events)) {
+        return fixed;
+      }
     }
   }
-  return undefined;
+  return fallbackFixed;
 }
 
 function buildManifestDiff(
@@ -331,7 +341,7 @@ export function correlateWorkspaceFindings(params: {
 
       const { severity, cvssScore } = parseCvssFromAdvisory(adv);
       const fixedVersion =
-        extractFixedVersionFromAdvisory(adv, pkg.name) ||
+        extractFixedVersionFromAdvisory(adv, pkg.name, pkg.version) ||
         matchedVit?.fixedVersion ||
         matchedArt?.fixedVersion;
 
@@ -424,7 +434,9 @@ export function correlateWorkspaceFindings(params: {
     const fixedVersion =
       vit.fixedVersion ||
       matchingArt?.fixedVersion ||
-      (bundledAdv ? extractFixedVersionFromAdvisory(bundledAdv, vit.packageName) : undefined);
+      (bundledAdv
+        ? extractFixedVersionFromAdvisory(bundledAdv, vit.packageName, vit.detectedVersion)
+        : undefined);
 
     const isBuildDrift = Boolean(
       matchingPkg &&
@@ -531,7 +543,9 @@ export function correlateWorkspaceFindings(params: {
     );
     const fixedVersion =
       art.fixedVersion ||
-      (bundledAdv ? extractFixedVersionFromAdvisory(bundledAdv, art.packageName) : undefined);
+      (bundledAdv
+        ? extractFixedVersionFromAdvisory(bundledAdv, art.packageName, art.detectedVersion)
+        : undefined);
 
     const isBuildDrift = Boolean(
       matchingPkg &&

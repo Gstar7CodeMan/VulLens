@@ -416,13 +416,26 @@ async function main() {
     const publishedAt = (adv.published || adv.modified || new Date().toISOString()).slice(0, 10);
     const agingDays = Math.max(0, Math.floor((nowMs - Date.parse(publishedAt)) / (1000 * 60 * 60 * 24)));
     let fixedVersion;
+    const pkgMajor = String(pkg.version || '').split('.')[0];
+    let fallbackFixed;
     for (const aff of adv.affected || []) {
+      const affName = String(aff.package?.name || '').toLowerCase();
+      const affEco = String(aff.package?.ecosystem || '').toLowerCase();
+      if (affName !== pkg.name.toLowerCase()) continue;
+      if (affEco && affEco !== pkg.ecosystem.toLowerCase()) continue;
       for (const r of aff.ranges || []) {
-        for (const ev of r.events || []) {
-          if (ev.fixed) fixedVersion = ev.fixed;
+        const rangeFixed = (r.events || []).filter((ev) => ev.fixed).map((ev) => ev.fixed);
+        if (rangeFixed.length === 0) continue;
+        const candidate = rangeFixed[rangeFixed.length - 1];
+        if (!fallbackFixed) fallbackFixed = candidate;
+        if (pkgMajor && String(candidate).split('.')[0] === pkgMajor) {
+          fixedVersion = candidate;
+          break;
         }
       }
+      if (fixedVersion) break;
     }
+    if (!fixedVersion) fixedVersion = fallbackFixed;
     return {
       id: `ci-${pkg.ecosystem}-${cveId}-${pkg.name}`.replace(/[^a-z0-9_-]/gi, '_'),
       advisoryId: adv.id,

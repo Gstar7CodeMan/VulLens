@@ -6,7 +6,7 @@ on:
   pull_request:
     branches: ["main"]
   schedule:
-    - cron: "30 6 * * 1"
+    - cron: "30 6 * * *"
 
 permissions:
   actions: read

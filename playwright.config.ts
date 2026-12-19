@@ -33,10 +33,12 @@ export default defineConfig({
       use: { ...devices['Desktop Chrome'] },
     },
   ],
-  webServer: {
-    command: 'npm run preview -- --host 127.0.0.1 --port 3000 --strictPort',
-    url: 'http://127.0.0.1:3000',
-    reuseExistingServer: !isCI,
-    timeout: 60_000,
-  },
+  webServer: process.env.LIVE_SITE_URL
+    ? undefined
+    : {
+        command: 'npm run preview -- --host 127.0.0.1 --port 3000 --strictPort',
+        url: 'http://127.0.0.1:3000',
+        reuseExistingServer: !isCI,
+        timeout: 60_000,
+      },
 });

@@ -7,16 +7,75 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: "pages"
   cancel-in-progress: false
 
 jobs:
-  build:
+  validate_and_build:
+    name: Validate Security, Tests & Build Pages Bundle
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: Setup Bun for lockfile audit
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: TypeScript type-check
+        run: npm run lint
+
+      - name: Automated unit & security test suite
+        run: npm test
+
+      - name: Lockfile dependency vulnerability audit (Bun)
+        run: bun audit --audit-level=high
+
+      - name: VulnLens self-scan (OSV.dev policy gate CVSS >= 8.0)
+        run: npm run scan:ci
+
+      - name: Build static bundle for GitHub Pages
+        run: npx vite build --base=./
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ./dist
+
+  deploy:
+    name: Publish to GitHub Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: validate_and_build
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  verify_live_site:
+    name: Verify Live Deployed Web Page (Playwright Smoke Test)
+    runs-on: ubuntu-latest
+    needs: deploy
+    permissions:
+      contents: read
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -29,21 +88,34 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build static bundle for GitHub Pages
-        run: npx vite build --base=./
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
 
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v5
+      - name: Wait for GitHub Pages CDN propagation
+        env:
+          TARGET_URL: ${{ needs.deploy.outputs.page_url || 'https://stackguard-gman.github.io/VulLens/' }}
+        run: |
+          for i in $(seq 1 12); do
+            STATUS=$(curl -s -o /dev/null -w "%{http_code}" "$TARGET_URL")
+            echo "Attempt $i: HTTP $STATUS ($TARGET_URL)"
+            if [ "$STATUS" = "200" ]; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "ERROR: Live site did not return HTTP 200 after 60s."
+          exit 1
+
+      - name: Run live production Playwright smoke test
+        env:
+          LIVE_SITE_URL: ${{ needs.deploy.outputs.page_url || 'https://stackguard-gman.github.io/VulLens/' }}
+        run: npx playwright test e2e/live-site-smoke.spec.ts --project=chromium
+
+      - name: Upload live smoke failure trace (if failed)
+        if: failure()
+        uses: actions/upload-artifact@v7
         with:
-          path: ./dist
-
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          name: live-deploy-smoke-diagnostics
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 14

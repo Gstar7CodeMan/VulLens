@@ -32,6 +32,9 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Setup Bun for lockfile audit
+        uses: oven-sh/setup-bun@v2
+
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
@@ -41,11 +44,14 @@ jobs:
       - name: Automated parser, PAT & security unit tests
         run: npm test
 
+      - name: Lockfile dependency vulnerability audit (Bun)
+        run: bun audit --audit-level=high
+
+      - name: VulnLens self-scan (OSV.dev policy gate CVSS >= 8.0)
+        run: npm run scan:ci
+
       - name: Production bundle build
         run: npm run build
-
-      - name: Security dependency audit
-        run: npm audit --audit-level=high || true
 
       - name: Upload production dist bundle
         uses: actions/upload-artifact@v7
