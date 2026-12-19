@@ -77,7 +77,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Download built dist bundle
-        uses: actions/download-artifact@v5
+        uses: actions/download-artifact@v8
         with:
           name: vulnlens-dist-bundle
           path: dist/
